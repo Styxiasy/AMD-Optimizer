@@ -553,7 +553,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--ember-2); outline-o
 .games-empty p { color: var(--muted); font-size: 12.5px; max-width: 440px; }
 .games-info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; }
 .playbook-head { display: flex; gap: 12px; align-items: center; margin-bottom: 14px; }
-.playbook-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(255, 90, 31, 0.1); color: #ffae88; border: 1px solid rgba(255, 90, 31, 0.16); flex: none; }
+.playbook-icon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: rgba(255, 90, 31, 0.1); color: #ffae88; border: 1px solid rgba(255, 90, 31, 0.18); flex: none; }
 .playbook-icon-teal { background: rgba(36, 214, 196, 0.09); color: #83e9dd; border-color: rgba(36, 214, 196, 0.18); }
 .playbook-head h3 { font-size: 17px; font-weight: 670; margin-top: 2px; }
 .playbook-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; }
@@ -607,6 +607,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--ember-2); outline-o
 .guard-live.warn .live-dot { background: var(--amber); box-shadow: 0 0 10px rgba(255, 176, 46, 0.8); }
 .guard-live.danger .live-dot { background: var(--red); box-shadow: 0 0 10px rgba(255, 67, 88, 0.9); animation: pulse 0.7s infinite; }
 .event-list { display: flex; flex-direction: column; gap: 0; }
+
 .event-row { display: flex; align-items: flex-start; gap: 10px; padding: 9px 2px; border-bottom: 1px solid rgba(148, 170, 200, 0.07); font-size: 12px; color: #b8c7da; line-height: 1.45; }
 .event-row:last-child { border-bottom: 0; }
 .event-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 5px; background: var(--dim); flex: none; }
