@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""PulseTune launcher entry point.
+
+Run on Windows:
+    py -m pip install -r requirements.txt
+    py app.py
+
+Before tuning, run the read-only hardware check:
+    py app.py --smoke-test
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+import threading
+import time
+import webbrowser
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from engine.manager import Manager  # noqa: E402
+from engine.server import make_server  # noqa: E402
+
+VERSION = "1.2.0"
+
+
+def build_parser():
+    parser = argparse.ArgumentParser(
+        description="PulseTune: RX 6650 XT game launcher, benchmark, and safe auto-tuner."
+    )
+    parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1).")
+    parser.add_argument("--port", type=int, default=3000, help="Port (default: 3000).")
+    parser.add_argument(
+        "--mode",
+        choices=("auto", "live", "sim"),
+        default=os.environ.get("PULSETUNE_MODE", "auto").lower(),
+        help="auto: use ADLX if possible, else simulation. live: try ADLX first. sim: force simulation.",
+    )
+    parser.add_argument(
+        "--data-dir",
+        default=os.environ.get("PULSETUNE_DATA_DIR"),
+        help="Folder for state.json (default: ./data next to app.py).",
+    )
+    parser.add_argument("--no-browser", action="store_true", help="Do not open a browser window.")
+    parser.add_argument(
+        "--smoke-test",
+        action="store_true",
+        help="Run the read-only ADLX hardware check, print diagnostics, and exit. No settings are changed.",
+    )
+    parser.add_argument("--version", action="version", version=f"PulseTune {VERSION}")
+    return parser
+
+
+def _smoke_mark(status):
+    return {"pass": "PASS", "warn": "WARN", "fail": "FAIL"}.get(status, "INFO")
+
+
+def run_smoke_cli():
+    """Print the read-only hardware smoke-test report. Never starts Manager."""
+    from engine.providers import run_hardware_smoke_test
+
+    print("")
+    print(f"  PulseTune {VERSION}  |  Read-only hardware smoke test")
+    print("  This test reads ADLX data only. It does not reset, tune, or change any GPU setting.")
+    print("")
+    report = run_hardware_smoke_test(sample_count=3, interval=0.35)
+    if report.get("gpu"):
+        print(f"  GPU: {report['gpu']}")
+    if report.get("adlx_version") or report.get("package_version"):
+        print(
+            f"  AMD ADLX: {report.get('adlx_version') or 'not reported'}  |  "
+            f"amd-adlx package: {report.get('package_version') or 'not reported'}"
+        )
+    print("")
+    for check in report.get("checks") or []:
+        print(f"  [{_smoke_mark(check.get('status'))}] {check.get('label')}: {check.get('detail')}")
+        if check.get("hint"):
+            print(f"         Hint: {check['hint']}")
+    print("")
+    print(f"  Result: {str(report.get('status', 'fail')).upper()}")
+    print(f"  {report.get('summary', '')}")
+    print("")
+    return 0 if report.get("status") in ("pass", "warn") else 1
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    if args.smoke_test:
+        return run_smoke_cli()
+    manager = Manager(mode=args.mode, data_dir=args.data_dir)
+    try:
+        server = make_server(args.host, args.port, manager, ROOT / "web")
+    except OSError as exc:
+        manager.stop()
+        print(f"\nPulseTune could not open port {args.port}: {exc}", file=sys.stderr)
+        print("Close the other program using the port, or run:  python app.py --port 3010", file=sys.stderr)
+        return 1
+
+    display_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
+    url = f"http://{display_host}:{args.port}/"
+    print("")
+    print(f"  PulseTune {VERSION}  |  RX 6650 XT Game Launcher and Safe Auto-Tuner")
+    mode_text = "LIVE AMD ADLX" if manager.mode == "live" else "SIMULATION (no AMD ADLX runtime)"
+    print(f"  Backend: {mode_text}")
+    if manager.fallback_reason:
+        print(f"  ADLX fallback: {manager.fallback_reason}")
+    if manager.tuning_blocked_reason:
+        print(f"  Tuning blocked: {manager.tuning_blocked_reason}")
+    print(f"  GPU: {manager.info['name']}")
+    print(f"  Open: {url}")
+    print("  Before tuning, run:  python app.py --smoke-test  (read-only hardware check)")
+    print("  Press Ctrl+C to stop. Tuning stays active until reset or reboot.")
+    print("")
+
+    if not args.no_browser:
+        def _open():
+            try:
+                webbrowser.open(url)
+            except Exception:
+                pass
+        threading.Timer(0.7, _open).start()
+
+    try:
+        server.serve_forever(poll_interval=0.25)
+    except KeyboardInterrupt:
+        print("\nStopping PulseTune...")
+    finally:
+        try:
+            server.server_close()
+        finally:
+            manager.stop()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
