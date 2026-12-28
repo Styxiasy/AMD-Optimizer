@@ -167,7 +167,7 @@ The **thermal guard** samples every 0.5 seconds while PulseTune is open:
 - If the hard limit stays on for about 2.5 more seconds, it resets to factory settings and keeps them.
 - After 6 cool seconds below the target, it restores the profile that was active before the guard acted.
 
-The tuner pauses the guard while it runs and performs its own per-sample hard-limit checks. A hard-limit hit stops the run and restores stock.
+The tuner pauses the guard while it runs and performs its own per-sample hard-limit checks. A hard-limit hit stops the run and resets to stock.
 
 If the browser page stops sending FPS during the stability check, the check fails safely and restores the previous profile. Cancelling auto-tune restores the previous profile (or factory settings if that restore fails).
 
@@ -183,6 +183,10 @@ Tuning through ADLX is **live only**. A reboot returns the card to stock. Closin
 - **Close the game before a normal auto-tune** when using the built-in load. Two GPU loads make the result noisy.
 - **Simulation numbers are not measurements.** They are only for preview and tests.
 - No anti-cheat bypass is included. PulseTune interacts with the AMD driver, not game processes, but check each game's rules for third-party tools.
+
+## Documentation
+
+- [RX 6650 XT tuning guide](docs/rx-6650-xt-tuning-guide.md)
 
 ## Development
 
