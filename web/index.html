@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>PulseTune · RX 6650 XT Game Launcher and Safe Auto-Tuner</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff6a2b'/%3E%3Cpath d='M5 17h6l3-8 5 15 3-8 2 4h3' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <svg class="svg-sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="i-dash" viewBox="0 0 24 24"><path d="M4 13a8 8 0 1 1 16 0"/><path d="M12 13l4-4"/><path d="M5 19h14"/><circle cx="12" cy="13" r="1.6"/></symbol>
+    <symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 6h8"/><path d="M16 6h4"/><circle cx="14" cy="6" r="2"/><path d="M4 12h3"/><path d="M11 12h9"/><circle cx="9" cy="12" r="2"/><path d="M4 18h10"/><path d="M18 18h2"/><circle cx="16" cy="18" r="2"/></symbol>
+    <symbol id="i-bench" viewBox="0 0 24 24"><path d="M3 12h4l2.2-6 4 12 2.4-7 1.5 3H21"/></symbol>
+    <symbol id="i-game" viewBox="0 0 24 24"><path d="M7.5 8h9a5 5 0 0 1 4.8 6.3l-.8 2.9a2.4 2.4 0 0 1-4.1 1l-1.7-1.8h-5.4l-1.7 1.8a2.4 2.4 0 0 1-4.1-1l-.8-2.9A5 5 0 0 1 7.5 8Z"/><path d="M8 11v4"/><path d="M6 13h4"/><path d="M16.2 12.2h.02"/><path d="M18.4 14.4h.02"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M5 21v-7"/><path d="M5 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M19 21v-5"/><path d="M19 12V3"/><path d="M2.5 14h5"/><path d="M9.5 8h5"/><path d="M16.5 16h5"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7.5 3v5.5c0 4.6-3.1 7.9-7.5 9.5-4.4-1.6-7.5-4.9-7.5-9.5V6L12 3Z"/><path d="M8.7 12.2l2.2 2.2 4.4-4.5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.8v14.4a1 1 0 0 0 1.5.86l11.5-7.2a1 1 0 0 0 0-1.72L8.5 3.94A1 1 0 0 0 7 4.8Z"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12"/><path d="M18 6 6 18"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6.5 7l.8 12.2a1.8 1.8 0 0 0 1.8 1.8h5.8a1.8 1.8 0 0 0 1.8-1.8L17.5 7"/><path d="M10 11v6"/><path d="M14 11v6"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.7-3.8L4 9"/><path d="M4 4v5h5"/><path d="M4 13a8 8 0 0 0 14.7 3.8L20 15"/><path d="M20 20v-5h-5"/></symbol>
+    <symbol id="i-thermo" viewBox="0 0 24 24"><path d="M10 13.8V6a2 2 0 1 1 4 0v7.8a4 4 0 1 1-4 0Z"/><path d="M12 9v6"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4.5 13.5H11L10 22l8.5-11.5H12L13 2Z"/></symbol>
+    <symbol id="i-fan" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2"/><path d="M12 10c-.5-4.2.8-7 3.4-7 2 0 3.1 2.3 2.3 4.8C17 10.1 14.7 11 12 10Z"/><path d="M14 12c4.2-.5 7 .8 7 3.4 0 2-2.3 3.1-4.8 2.3C13.9 17 13 14.7 14 12Z"/><path d="M12 14c.5 4.2-.8 7-3.4 7-2 0-3.1-2.3-2.3-4.8C7 13.9 9.3 13 12 14Z"/><path d="M10 12c-4.2.5-7-.8-7-3.4 0-2 2.3-3.1 4.8-2.3C10.1 7 11 9.3 10 12Z"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4"/><path d="M15 3v4"/><path d="M9 17v4"/><path d="M15 17v4"/><path d="M3 9h4"/><path d="M3 15h4"/><path d="M17 9h4"/><path d="M17 15h4"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M5 17a9 9 0 1 1 14 0"/><path d="M12 13l4-4"/><circle cx="12" cy="13" r="1.5"/><path d="M4 20h16"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2.8 19h18.4L12 3Z"/><path d="M12 9v5"/><path d="M12 17h.01"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.3 4.3L19 7"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.2h7A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5v-10Z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M2 12h4l2.5-7 4.5 14 3-9 1.8 4H22"/></symbol>
+  </svg>
+
+  <div class="app-shell" id="app" data-view="dashboard">
+    <aside class="sidebar">
+      <a class="brand" href="#" data-action="goto" data-view="dashboard" aria-label="PulseTune home">
+        <span class="brand-mark"><svg><use href="#i-pulse"></use></svg></span>
+        <span class="brand-text">
+          <strong>PulseTune</strong>
+          <small>RX 6650 XT Edition</small>
+        </span>
+      </a>
+
+      <nav class="nav" aria-label="Main">
+        <button class="nav-item active" data-view="dashboard" type="button">
+          <svg><use href="#i-dash"></use></svg><span>Dashboard</span>
+        </button>
+        <button class="nav-item" data-view="tune" type="button">
+          <svg><use href="#i-tune"></use></svg><span>Auto-Tune</span><i class="nav-spark" id="navTuneSpark"></i>
+        </button>
+        <button class="nav-item" data-view="bench" type="button">
+          <svg><use href="#i-bench"></use></svg><span>Benchmark</span>
+        </button>
+        <button class="nav-item" data-view="games" type="button">
+          <svg><use href="#i-game"></use></svg><span>Games</span><span class="nav-count" id="navGameCount">0</span>
+        </button>
+        <button class="nav-item" data-view="profiles" type="button">
+          <svg><use href="#i-sliders"></use></svg><span>Profiles</span>
+        </button>
+        <button class="nav-item" data-view="safety" type="button">
+          <svg><use href="#i-shield"></use></svg><span>Safety</span><i class="nav-dot" id="navSafetyDot"></i>
+        </button>
+      </nav>
+
+      <div class="side-status" id="sideStatus">
+        <div class="side-status-head">
+          <span class="eyebrow">Backend</span>
+          <span class="badge badge-sim" id="sideModeBadge">SIMULATION</span>
+        </div>
+        <div class="side-temp-row">
+          <div><small>EDGE</small><strong id="sideEdge">--</strong></div>
+          <div><small>HOTSPOT</small><strong id="sideHotspot">--</strong></div>
+        </div>
+        <div class="side-mini-bar"><div id="sideGuardBar"></div></div>
+        <p id="sideGuardText">Waiting for readings…</p>
+      </div>
+
+      <p class="side-foot">Local tool · no cloud · v1.2.0</p>
+    </aside>
+
+    <div class="main-shell">
+      <header class="topbar">
+        <div class="topbar-title">
+          <span class="eyebrow" id="topEyebrow">Overview</span>
+          <h1 id="pageTitle">Dashboard</h1>
+        </div>
+        <div class="topbar-right">
+          <div class="top-chip" id="topWorkload">
+            <svg><use href="#i-game"></use></svg><span>Idle</span>
+          </div>
+          <div class="top-chip top-chip-profile" id="topProfile">
+            <span class="chip-dot"></span><span>Safe Stock</span>
+          </div>
+          <div class="top-chip top-chip-mode" id="topMode">
+            <span class="mode-dot"></span><span>Simulation</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- ============================== DASHBOARD ============================== -->
+        <section class="view active" id="view-dashboard" data-view="dashboard">
+          <div class="dash-grid">
+            <section class="card hero-card span-8">
+              <div class="hero-top">
+                <div class="hero-copy">
+                  <div class="badge-row">
+                    <span class="badge badge-ember">RX 6650 XT PROFILE</span>
+                    <span class="badge" id="dashModeBadge">SIMULATION</span>
+                  </div>
+                  <h2 id="dashGpuName">AMD Radeon RX 6650 XT</h2>
+                  <p class="hero-sub" id="dashGpuSub">RDNA 2 · 8 GB · 180 W typical board power</p>
+                  <p class="hero-status" id="dashStatusMessage">Waiting for the first GPU reading…</p>
+                </div>
+                <div class="hero-actions">
+                  <button class="btn btn-primary" type="button" data-action="goto-tune">
+                    <svg><use href="#i-tune"></use></svg>Auto-Tune
+                  </button>
+                  <button class="btn btn-ghost" type="button" data-action="goto-bench">
+                    <svg><use href="#i-bench"></use></svg>Benchmark
+                  </button>
+                </div>
+              </div>
+
+              <div class="hero-body">
+                <div class="gauges">
+                  <div class="gauge" id="edgeGauge">
+                    <div class="gauge-ring-wrap">
+                      <svg viewBox="0 0 120 120" class="gauge-svg">
+                        <circle class="gauge-track" cx="60" cy="60" r="50"></circle>
+                        <circle class="gauge-fill" id="edgeRing" cx="60" cy="60" r="50"></circle>
+                      </svg>
+                      <div class="gauge-center">
+                        <strong id="edgeValue">--</strong>
+                        <span>°C</span>
+                      </div>
+                    </div>
+                    <div class="gauge-label"><span>EDGE TEMP</span><small id="edgeLimitLabel">limit -- °C</small></div>
+                  </div>
+                  <div class="gauge" id="hotspotGauge">
+                    <div class="gauge-ring-wrap">
+                      <svg viewBox="0 0 120 120" class="gauge-svg">
+                        <circle class="gauge-track" cx="60" cy="60" r="50"></circle>
+                        <circle class="gauge-fill" id="hotspotRing" cx="60" cy="60" r="50"></circle>
+                      </svg>
+                      <div class="gauge-center">
+                        <strong id="hotspotValue">--</strong>
+                        <span>°C</span>
+                      </div>
+                    </div>
+                    <div class="gauge-label"><span>HOTSPOT</span><small id="hotspotLimitLabel">limit -- °C</small></div>
+                  </div>
+                </div>
+
+                <div class="quick-stats">
+                  <div class="stat">
+                    <div class="stat-icon"><svg><use href="#i-bench"></use></svg></div>
+                    <div><small>FRAME RATE</small><strong id="qFps">--</strong><span id="qFpsSub">no load</span></div>
+                  </div>
+                  <div class="stat">
+                    <div class="stat-icon"><svg><use href="#i-chip"></use></svg></div>
+                    <div><small>CORE CLOCK</small><strong id="qClock">--</strong><span id="qClockSub">stock -- MHz</span></div>
+                  </div>
+                  <div class="stat">
+                    <div class="stat-icon"><svg><use href="#i-bolt"></use></svg></div>
+                    <div><small>BOARD POWER</small><strong id="qPower">--</strong><span id="qPowerSub">cap -- W</span></div>
+                  </div>
+                  <div class="stat">
+                    <div class="stat-icon"><svg><use href="#i-fan"></use></svg></div>
+                    <div><small>FAN</small><strong id="qFan">--</strong><span id="qFanSub">-- RPM</span></div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="card active-card span-4">
+              <div class="card-head">
+                <span class="eyebrow">Active tuning</span>
+                <span class="badge badge-muted" id="dashProfileKind">BUILT-IN</span>
+              </div>
+              <h3 id="dashProfileName">Safe Stock</h3>
+              <p class="muted" id="dashProfileDesc">Factory tuning and factory fan control.</p>
+              <div class="chips" id="dashProfileChips"></div>
+              <div class="card-divider"></div>
+              <div class="workload-row">
+                <span class="workload-icon" id="dashWorkloadIcon"><svg><use href="#i-game"></use></svg></span>
+                <div><small>NOW RUNNING</small><strong id="dashWorkloadText">Idle</strong><span id="dashWorkloadSub">No game or benchmark</span></div>
+              </div>
+              <div class="guard-note" id="dashGuardNote">
+                <svg><use href="#i-shield"></use></svg>
+                <span>Thermal guard is ready.</span>
+              </div>
+            </section>
+
+            <section class="card chart-card span-8">
+              <div class="card-head">
+                <div><span class="eyebrow">Live telemetry</span><h3>Thermals over the last minute</h3></div>
+                <div class="segmented segmented-sm" id="dashChartTabs">
+                  <button type="button" class="active" data-chart="temps">Temps</button>
+                  <button type="button" data-chart="clock">Clock</button>
+                  <button type="button" data-chart="power">Power</button>
+                </div>
+              </div>
+              <div class="chart-wrap"><canvas id="dashChart" aria-label="Live GPU telemetry chart"></canvas></div>
+              <div class="chart-legend" id="dashLegend"></div>
+            </section>
+
+            <section class="card envelope-card span-4">
+              <div class="card-head">
+                <span class="eyebrow">Safety envelope</span>
+                <button class="text-btn" type="button" data-action="goto-safety">Edit <svg><use href="#i-arrow"></use></svg></button>
+              </div>
+              <div class="envelope-row">
+                <div class="envelope-top"><span>Edge temperature</span><strong id="dashEdgeEnv">--</strong></div>
+                <div class="env-bar"><div id="dashEdgeBar"></div></div>
+              </div>
+              <div class="envelope-row">
+                <div class="envelope-top"><span>Hotspot temperature</span><strong id="dashHotspotEnv">--</strong></div>
+                <div class="env-bar"><div id="dashHotspotBar"></div></div>
+              </div>
+              <div class="envelope-row">
+                <div class="envelope-top"><span>Board power ceiling</span><strong id="dashPowerEnv">--</strong></div>
+                <div class="env-bar env-bar-ember"><div id="dashPowerBar"></div></div>
+              </div>
+              <div class="guard-state-box" id="dashGuardBox">
+                <svg><use href="#i-shield"></use></svg>
+                <div><strong id="dashGuardState">Guard armed</strong><span id="dashGuardText">Hard-limit override is active.</span></div>
+              </div>
+            </section>
+
+            <div class="section-row span-12">
+              <div><span class="eyebrow">One click</span><h2>Quick profiles</h2></div>
+              <button class="text-btn" type="button" data-action="goto-profiles">All profiles <svg><use href="#i-arrow"></use></svg></button>
+            </div>
+            <div class="quick-profiles span-12" id="dashQuickProfiles"></div>
+          </div>
+        </section>
+
+        <!-- ================================ AUTO-TUNE ================================ -->
+        <section class="view" id="view-tune" data-view="tune">
+          <div class="tune-grid">
+            <section class="card tune-setup span-5">
+              <div class="card-head">
+                <span class="eyebrow">Setup</span>
+                <span class="badge badge-teal">SAFE SEARCH</span>
+              </div>
+              <h2>Maximum safe performance</h2>
+              <p class="muted">The tuner raises cooling first, then power and core clock in small steps. It stops at your temperature target and rolls back on a hard limit. The best profile then gets a short stability check under load. If FPS drops or temperatures approach the limits, the previous profile is restored. Voltage and VRAM stay at stock.</p>
+
+              <div class="field">
+                <label>Test window per step</label>
+                <div class="segmented" id="tuneStepOptions">
+                  <button type="button" data-step="8">Quick · 8s</button>
+                  <button type="button" data-step="12" class="active">Standard · 12s</button>
+                  <button type="button" data-step="20">Thorough · 20s</button>
+                </div>
+                <small class="hint">Longer windows are more accurate on a real card. A full run takes about 5 to 9 windows.</small>
+              </div>
+
+              <label class="check-row" for="tuneBuiltinLoad">
+                <input type="checkbox" id="tuneBuiltinLoad" checked>
+                <span class="check-box"></span>
+                <span><strong>Run the built-in GPU load</strong><small id="tuneLoadHint">The tuner measures real frame rate from the benchmark renderer on this page.</small></span>
+              </label>
+
+              <div class="estimate-box" id="tuneEstimate">
+                <svg><use href="#i-gauge"></use></svg>
+                <div><small>ESTIMATED RUN TIME</small><strong>1 to 2 minutes</strong><span>Exact time depends on how many clock steps pass.</span></div>
+              </div>
+
+              <div class="tune-actions">
+                <button class="btn btn-primary btn-lg" id="tuneStartBtn" type="button">
+                  <svg><use href="#i-tune"></use></svg>Start auto-tune
+                </button>
+                <button class="btn btn-danger-ghost hidden" id="tuneCancelBtn" type="button">
+                  <svg><use href="#i-x"></use></svg>Cancel
+                </button>
+              </div>
+
+              <ul class="check-list">
+                <li><svg><use href="#i-check"></use></svg><span>Never raises voltage or memory clocks.</span></li>
+                <li><svg><use href="#i-check"></use></svg><span>Fan curve reaches full speed at your edge hard limit.</span></li>
+                <li><svg><use href="#i-check"></use></svg><span>A hard-limit hit stops the run and restores factory settings.</span></li>
+                <li><svg><use href="#i-check"></use></svg><span>The best profile gets a stability check under load. A failed check restores the previous profile.</span></li>
+              </ul>
+            </section>
+
+            <section class="card tune-progress span-7">
+              <div class="card-head">
+                <span class="eyebrow">Live session</span>
+                <span class="badge" id="tunePhaseBadge">IDLE</span>
+              </div>
+              <div class="tune-head">
+                <div><h3 id="tunePhaseTitle">Ready to tune</h3><p class="muted" id="tuneMessage">Pick a window and start. The built-in load will run on this page.</p></div>
+                <strong id="tuneProgressPct">0%</strong>
+              </div>
+              <div class="progress"><div id="tuneProgressBar"></div></div>
+
+              <div class="tune-current">
+                <div><small>FPS</small><strong id="tuneCurFps">--</strong></div>
+                <div><small>CLOCK</small><strong id="tuneCurClock">--</strong></div>
+                <div><small>POWER</small><strong id="tuneCurPower">--</strong></div>
+                <div><small>EDGE</small><strong id="tuneCurEdge">--</strong></div>
+                <div><small>HOTSPOT</small><strong id="tuneCurHot">--</strong></div>
+                <div><small>FAN</small><strong id="tuneCurFan">--</strong></div>
+              </div>
+
+              <div class="load-canvas-wrap" id="tuneLoadWrap">
+                <canvas id="tuneCanvas" width="960" height="540"></canvas>
+                <div class="load-overlay" id="tuneLoadOverlay">
+                  <span class="live-dot"></span>
+                  <strong id="tuneLoadFps">GPU load idle</strong>
+                  <small>Built-in WebGL2 benchmark load</small>
+                </div>
+              </div>
+            </section>
+
+            <section class="card tune-log span-7">
+              <div class="card-head">
+                <div><span class="eyebrow">Step results</span><h3>Test log</h3></div>
+                <span class="muted small" id="tuneLogSummary">No trials yet</span>
+              </div>
+              <div class="trial-list" id="tuneTrials"></div>
+            </section>
+
+            <section class="card tune-result span-5" id="tuneResultCard">
+              <div class="card-head">
+                <span class="eyebrow">Best result</span>
+                <span class="badge badge-muted" id="tuneResultBadge">NO RUN YET</span>
+              </div>
+              <div id="tuneResult"></div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ================================ BENCHMARK ================================ -->
+        <section class="view" id="view-bench" data-view="bench">
+          <div class="bench-grid">
+            <section class="card bench-stage span-8">
+              <div class="card-head">
+                <div><span class="eyebrow">Built-in GPU benchmark</span><h2>Stress the card. Read the truth.</h2></div>
+                <span class="badge" id="benchBadge">READY</span>
+              </div>
+              <div class="bench-canvas-wrap">
+                <canvas id="benchCanvas" width="960" height="540" aria-label="GPU benchmark render"></canvas>
+                <div class="bench-overlay">
+                  <div class="bench-live"><strong id="benchLiveFps">--</strong><span>FPS · live load</span></div>
+                  <div class="bench-overlay-bottom">
+                    <div class="progress progress-dark"><div id="benchProgressBar"></div></div>
+                    <span id="benchTimer">Ready when you are</span>
+                  </div>
+                </div>
+              </div>
+              <div class="bench-controls">
+                <div class="segmented" id="benchDurations">
+                  <button type="button" data-duration="15">15s</button>
+                  <button type="button" data-duration="30" class="active">30s</button>
+                  <button type="button" data-duration="60">60s</button>
+                </div>
+                <button class="btn btn-primary" id="benchStartBtn" type="button"><svg><use href="#i-play"></use></svg>Run benchmark</button>
+                <button class="btn btn-danger-ghost hidden" id="benchStopBtn" type="button"><svg><use href="#i-x"></use></svg>Stop</button>
+              </div>
+              <p class="hint" id="benchHint">The shader load runs in this browser. On the live backend, temperatures and clocks come from AMD ADLX. In simulation, all values come from the model.</p>
+            </section>
+
+            <section class="card bench-latest span-4">
+              <div class="card-head">
+                <span class="eyebrow">Latest result</span>
+                <span class="badge badge-muted" id="benchLatestBadge">NONE</span>
+              </div>
+              <div id="benchLatest"></div>
+            </section>
+
+            <section class="card span-12">
+              <div class="card-head">
+                <div><span class="eyebrow">Session history</span><h3>Saved benchmark runs</h3></div>
+                <span class="muted small">Results stay in data/state.json</span>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="benchHistory">
+                  <thead>
+                    <tr><th>When</th><th>Profile</th><th>Avg FPS</th><th>1% low</th><th>Avg temp</th><th>Peak hotspot</th><th>Avg clock</th><th>Avg power</th><th>Length</th></tr>
+                  </thead>
+                  <tbody id="benchHistoryBody"></tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ================================== GAMES ================================== -->
+        <section class="view" id="view-games" data-view="games">
+          <div class="section-row">
+            <div><span class="eyebrow">Launcher</span><h2>Game library</h2><p class="muted">Each game gets a GPU tuning profile plus an RX 6650 XT in-game starting preset and notes. Launching applies the tuning profile, then starts the game.</p></div>
+            <div class="row-actions">
+              <button class="btn btn-ghost" id="scanSteamBtn" type="button"><svg><use href="#i-refresh"></use></svg>Scan Steam</button>
+              <button class="btn btn-primary" id="addGameBtn" type="button"><svg><use href="#i-plus"></use></svg>Add game</button>
+            </div>
+          </div>
+
+          <div class="games-grid" id="gamesGrid"></div>
+
+          <div class="games-info-grid">
+            <section class="card">
+              <div class="playbook-head"><span class="playbook-icon"><svg><use href="#i-game"></use></svg></span><div><span class="eyebrow">RX 6650 XT playbook</span><h3>Best in-game starting points</h3></div></div>
+              <ul class="playbook-list">
+                <li><strong>1080p high refresh:</strong> FSR Quality or native AA. Cap FPS 2–3 below your refresh rate and enable FreeSync.</li>
+                <li><strong>1440p:</strong> FSR Quality, High textures, Medium shadows. Keep the VRAM budget under about 7.2 GB on this 8 GB card.</li>
+                <li><strong>Ray tracing:</strong> use it only at 1080p with FSR Quality and a lighter RT preset. The RX 6650 XT has limited RT headroom.</li>
+                <li><strong>Stutter check:</strong> keep the Windows game on an SSD and close browser tabs before a long session.</li>
+              </ul>
+            </section>
+            <section class="card">
+              <div class="playbook-head"><span class="playbook-icon playbook-icon-teal"><svg><use href="#i-shield"></use></svg></span><div><span class="eyebrow">Launch behavior</span><h3>What PulseTune does on launch</h3></div></div>
+              <ol class="step-list">
+                <li><span>1</span><div><strong>Apply the game's profile</strong><p>Every value is clamped to your safety limits before it reaches the GPU.</p></div></li>
+                <li><span>2</span><div><strong>Start the game</strong><p>Arguments are passed exactly as written. Steam games can also be added by path.</p></div></li>
+                <li><span>3</span><div><strong>Watch the temperatures</strong><p>The thermal guard samples every half second while PulseTune stays open.</p></div></li>
+              </ol>
+            </section>
+          </div>
+        </section>
+
+        <!-- ================================= PROFILES ================================= -->
+        <section class="view" id="view-profiles" data-view="profiles">
+          <div class="section-row">
+            <div><span class="eyebrow">Tuning library</span><h2>Profiles</h2><p class="muted">Built-in starting points and saved profiles. Everything is clamped to your safety envelope.</p></div>
+          </div>
+
+          <div class="quick-profiles" id="builtinProfiles"></div>
+
+          <div class="profiles-two-col">
+            <section class="card">
+              <div class="card-head">
+                <div><span class="eyebrow">Create</span><h3>Custom profile</h3></div>
+                <span class="badge badge-muted" id="cpLimitsBadge">WITHIN LIMITS</span>
+              </div>
+              <form id="customProfileForm" autocomplete="off">
+                <div class="field">
+                  <label for="cpName">Profile name</label>
+                  <input type="text" id="cpName" maxlength="40" placeholder="e.g. Quiet 1440p" required>
+                </div>
+                <div class="field">
+                  <div class="field-top"><label for="cpClock">Core clock offset</label><output id="cpClockValue">+0 MHz</output></div>
+                  <input type="range" id="cpClock" min="0" max="200" step="25" value="0">
+                  <small class="hint" id="cpClockSub">Stock ceiling -- MHz. The tuner finds the real stable limit.</small>
+                </div>
+                <div class="field">
+                  <div class="field-top"><label for="cpPower">Power limit</label><output id="cpPowerValue">0%</output></div>
+                  <input type="range" id="cpPower" min="-15" max="10" step="1" value="0">
+                  <small class="hint" id="cpPowerSub">Factory power ceiling is 180 W.</small>
+                </div>
+                <div class="field">
+                  <div class="field-top"><label for="cpVoltage">Voltage offset</label><output id="cpVoltageValue">0 mV (stock)</output></div>
+                  <input type="range" id="cpVoltage" min="-100" max="0" step="10" value="0">
+                  <small class="hint">Negative values undervolt. Positive values are never allowed.</small>
+                </div>
+                <div class="field">
+                  <label for="cpFan">Fan curve</label>
+                  <select id="cpFan">
+                    <option value="stock">Stock fan control</option>
+                    <option value="balanced">Balanced curve</option>
+                    <option value="aggressive" selected>Aggressive curve (max cooling)</option>
+                  </select>
+                </div>
+                <div class="fan-preview" id="cpFanPreview"></div>
+                <div class="form-actions">
+                  <button class="btn btn-primary" type="submit"><svg><use href="#i-plus"></use></svg>Save profile</button>
+                  <button class="btn btn-ghost" type="button" id="cpResetBtn"><svg><use href="#i-refresh"></use></svg>Reset form</button>
+                </div>
+              </form>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <div><span class="eyebrow">Saved</span><h3>Your profiles</h3></div>
+                <span class="muted small" id="savedProfileCount">0 saved</span>
+              </div>
+              <div class="saved-list" id="savedProfiles"></div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ================================== SAFETY ================================== -->
+        <section class="view" id="view-safety" data-view="safety">
+          <div class="safety-grid">
+            <section class="card safety-form-card span-7">
+              <div class="card-head">
+                <div><span class="eyebrow">Guard rails</span><h2>Safety envelope</h2></div>
+                <span class="badge badge-teal" id="sfGuardPill">ARMED</span>
+              </div>
+              <p class="muted">The defaults keep the RX 6650 XT below AMD's absolute hotspot limit of about 110 °C. The tool never exceeds AMD's reported tuning ranges and never raises voltage above stock.</p>
+              <form id="safetyForm" autocomplete="off">
+                <div class="form-grid">
+                  <div class="field">
+                    <label for="sfEdgeTarget">Edge target (°C)</label>
+                    <input type="number" id="sfEdgeTarget" min="65" max="82" step="1">
+                    <small class="hint">The tuner stops adding clock at this edge temperature.</small>
+                  </div>
+                  <div class="field">
+                    <label for="sfEdgeLimit">Edge hard limit (°C)</label>
+                    <input type="number" id="sfEdgeLimit" min="78" max="90" step="1">
+                    <small class="hint">The guard cuts power and fan at this reading.</small>
+                  </div>
+                  <div class="field">
+                    <label for="sfHotTarget">Hotspot target (°C)</label>
+                    <input type="number" id="sfHotTarget" min="75" max="100" step="1">
+                    <small class="hint">Default 90 °C. This is the main tuning stop.</small>
+                  </div>
+                  <div class="field">
+                    <label for="sfHotLimit">Hotspot hard limit (°C)</label>
+                    <input type="number" id="sfHotLimit" min="85" max="105" step="1">
+                    <small class="hint">Default 100 °C, 10 °C below AMD's absolute maximum.</small>
+                  </div>
+                  <div class="field">
+                    <label for="sfPowerCap">Power ceiling (%)</label>
+                    <input type="number" id="sfPowerCap" min="0" max="20" step="1">
+                    <small class="hint">Maximum allowed power above factory. Default +10%.</small>
+                  </div>
+                  <div class="field">
+                    <label for="sfClockCap">Clock ceiling (%)</label>
+                    <input type="number" id="sfClockCap" min="3" max="10" step="1">
+                    <small class="hint">Maximum core clock above stock. Default +8%.</small>
+                  </div>
+                  <div class="field">
+                    <label for="sfMinFan">Minimum fan (%)</label>
+                    <input type="number" id="sfMinFan" min="20" max="60" step="1">
+                    <small class="hint">Lowest fan speed in a custom curve.</small>
+                  </div>
+                  <div class="field">
+                    <label for="sfMaxFan">Maximum fan (%)</label>
+                    <input type="number" id="sfMaxFan" min="50" max="100" step="1">
+                    <small class="hint">Curve ceiling. Default 100% for maximum headroom.</small>
+                  </div>
+                </div>
+                <label class="check-row" for="sfGuard">
+                  <input type="checkbox" id="sfGuard">
+                  <span class="check-box"></span>
+                  <span><strong>Enable the thermal guard</strong><small>Watches temperatures every half second and acts before damage. Keep this on.</small></span>
+                </label>
+                <div class="form-actions">
+                  <button class="btn btn-primary" type="submit"><svg><use href="#i-check"></use></svg>Save safety limits</button>
+                  <button class="btn btn-ghost" type="button" id="safetyResetBtn"><svg><use href="#i-refresh"></use></svg>Load defaults</button>
+                </div>
+              </form>
+            </section>
+
+            <div class="span-5 safety-side">
+              <section class="card preview-card">
+                <div class="card-head"><span class="eyebrow">Preview</span><span class="badge badge-muted" id="sfPreviewBadge">SAVED LIMITS</span></div>
+                <div class="preview-stat">
+                  <small>BOARD POWER ENVELOPE</small>
+                  <strong id="sfPreviewPower">180 W → ≤ 198 W</strong>
+                  <div class="env-bar env-bar-ember"><div id="sfPreviewPowerBar"></div></div>
+                  <span id="sfPreviewPowerSub">Factory 180 W · +10% allowed</span>
+                </div>
+                <div class="preview-stat">
+                  <small>CORE CLOCK HEADROOM</small>
+                  <strong id="sfPreviewClock">Stock + up to 8%</strong>
+                  <span id="sfPreviewClockSub">Auto-tune searches in even 50 MHz steps.</span>
+                </div>
+                <div class="preview-stat">
+                  <small>GUARD TRIP POINTS</small>
+                  <strong id="sfPreviewTemp">Edge 85 °C · Hotspot 100 °C</strong>
+                  <span id="sfPreviewTempSub">Comfort target: Edge 78 °C · Hotspot 90 °C</span>
+                </div>
+                <div class="fan-preview" id="sfFanPreview"></div>
+              </section>
+
+              <section class="card guard-card">
+                <div class="card-head"><span class="eyebrow">Protection</span><span class="badge" id="sfGuardStateBadge">OK</span></div>
+                <h3>How the guard protects the card</h3>
+                <ul class="check-list">
+                  <li><svg><use href="#i-check"></use></svg><span>At a hard limit: power drops to -10%, the fan curve goes aggressive, and clocks return to stock.</span></li>
+                  <li><svg><use href="#i-check"></use></svg><span>If the hard limit stays on for about 2.5 seconds: factory settings are locked in.</span></li>
+                  <li><svg><use href="#i-check"></use></svg><span>After 6 cool seconds below the target: your profile is restored.</span></li>
+                </ul>
+                <div class="guard-live" id="sfGuardLive">
+                  <span class="live-dot"></span><span id="sfGuardLiveText">Guard is armed and watching.</span>
+                </div>
+              </section>
+            </div>
+
+            <section class="card smoke-card span-12">
+              <div class="card-head">
+                <div><span class="eyebrow">Read-only check</span><h3>Hardware smoke test</h3></div>
+                <span class="badge badge-muted" id="smokeBadge">NOT RUN</span>
+              </div>
+              <p class="muted smoke-intro">Checks ADLX, driver calls, and sensors before tuning. This test is read-only: it never calls a factory reset, fan, clock, voltage, or power setter.</p>
+              <div class="smoke-actions">
+                <button class="btn btn-primary" id="smokeRunBtn" type="button"><svg><use href="#i-shield"></use></svg>Run read-only smoke test</button>
+                <span class="hint" id="smokeMeta">On Windows you can also run <code>py app.py --smoke-test</code> in a terminal.</span>
+              </div>
+              <div class="smoke-summary" id="smokeSummary">No smoke test has run yet. This test reads only; it changes no settings.</div>
+              <div class="smoke-checks" id="smokeChecks"></div>
+            </section>
+
+            <section class="card span-12">
+              <div class="card-head">
+                <div><span class="eyebrow">Activity</span><h3>Recent events</h3></div>
+                <span class="muted small">Newest first</span>
+              </div>
+              <div class="event-list" id="sfEvents"></div>
+            </section>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>PulseTune is an independent local tool. It is not affiliated with AMD.</span>
+        <span>Tuning is live only and returns to stock on reboot or when you press reset.</span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast-root" class="toast-root" aria-live="polite"></div>
+  <div id="offline-banner" class="offline-banner hidden">Connection lost. Start <code>python app.py</code> and reload this page.</div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
