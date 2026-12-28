@@ -607,7 +607,6 @@ input[type="range"]:focus-visible { outline: 2px solid var(--ember-2); outline-o
 .guard-live.warn .live-dot { background: var(--amber); box-shadow: 0 0 10px rgba(255, 176, 46, 0.8); }
 .guard-live.danger .live-dot { background: var(--red); box-shadow: 0 0 10px rgba(255, 67, 88, 0.9); animation: pulse 0.7s infinite; }
 .event-list { display: flex; flex-direction: column; gap: 0; }
-
 .event-row { display: flex; align-items: flex-start; gap: 10px; padding: 9px 2px; border-bottom: 1px solid rgba(148, 170, 200, 0.07); font-size: 12px; color: #b8c7da; line-height: 1.45; }
 .event-row:last-child { border-bottom: 0; }
 .event-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 5px; background: var(--dim); flex: none; }
