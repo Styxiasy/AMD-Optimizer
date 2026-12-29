@@ -18,14 +18,20 @@ import time
 import webbrowser
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent
+if getattr(sys, "frozen", False):
+    # PyInstaller build: bundled files (web/, modules) live under sys._MEIPASS.
+    ROOT = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    APP_CMD = "PulseTune.exe"
+else:
+    ROOT = Path(__file__).resolve().parent
+    APP_CMD = "python app.py"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from engine.manager import Manager  # noqa: E402
 from engine.server import make_server  # noqa: E402
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 
 
 def build_parser():
@@ -91,13 +97,18 @@ def main(argv=None):
     args = build_parser().parse_args(argv)
     if args.smoke_test:
         return run_smoke_cli()
-    manager = Manager(mode=args.mode, data_dir=args.data_dir)
+    data_dir = args.data_dir
+    if data_dir is None and getattr(sys, "frozen", False):
+        # Single-file exe: keep state.json outside the temporary unpack folder.
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        data_dir = str(Path(base) / "PulseTune" / "data")
+    manager = Manager(mode=args.mode, data_dir=data_dir)
     try:
         server = make_server(args.host, args.port, manager, ROOT / "web")
     except OSError as exc:
         manager.stop()
         print(f"\nPulseTune could not open port {args.port}: {exc}", file=sys.stderr)
-        print("Close the other program using the port, or run:  python app.py --port 3010", file=sys.stderr)
+        print(f"Close the other program using the port, or run:  {APP_CMD} --port 3010", file=sys.stderr)
         return 1
 
     display_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
@@ -112,7 +123,7 @@ def main(argv=None):
         print(f"  Tuning blocked: {manager.tuning_blocked_reason}")
     print(f"  GPU: {manager.info['name']}")
     print(f"  Open: {url}")
-    print("  Before tuning, run:  python app.py --smoke-test  (read-only hardware check)")
+    print(f"  Before tuning, run:  {APP_CMD} --smoke-test  (read-only hardware check)")
     print("  Press Ctrl+C to stop. Tuning stays active until reset or reboot.")
     print("")
 

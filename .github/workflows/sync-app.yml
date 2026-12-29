@@ -1,0 +1,36 @@
+name: Sync app files (one-time)
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_js_url:
+        description: "URL of web/app.js"
+        required: true
+      icon_url:
+        description: "URL of packaging/pulsetune.ico"
+        required: true
+      icon_png_url:
+        description: "URL of docs/pulsetune-icon.png"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download files
+        run: |
+          curl -fsSL "${{ inputs.app_js_url }}" -o web/app.js
+          curl -fsSL "${{ inputs.icon_url }}" -o packaging/pulsetune.ico
+          curl -fsSL "${{ inputs.icon_png_url }}" -o docs/pulsetune-icon.png
+          ls -la web/app.js packaging/pulsetune.ico docs/pulsetune-icon.png
+      - name: Commit and push
+        run: |
+          git config user.name "PulseTune sync"
+          git config user.email "sync@users.noreply.github.com"
+          git add web/app.js packaging/pulsetune.ico docs/pulsetune-icon.png
+          if git diff --cached --quiet; then echo "No change"; else git commit -m "Add dashboard script web/app.js and the app icon"; fi
+          git push
