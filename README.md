@@ -38,6 +38,21 @@ py app.py
 
 Or double-click `run.bat`. It installs `amd-adlx` if missing, then opens `http://127.0.0.1:3000/`.
 
+### Windows app (single .exe, no Python install needed)
+
+Download `PulseTune.exe` from the [v1.3.0 release](https://github.com/Styxiasy/AMD-Optimizer/releases/tag/v1.3.0) and double-click it. The exe is built on a Windows runner by the [Build Windows app](.github/workflows/windows-build.yml) workflow. It bundles Python 3.12, the web dashboard, and the official `amd-adlx` wheel.
+
+```text
+PulseTune.exe                  start the app and open the browser
+PulseTune.exe --smoke-test     read-only ADLX check, then exit
+PulseTune.exe --port 3010      use another port
+PulseTune.exe --mode sim       force simulation mode
+```
+
+- Saved state (profiles, games, benchmark history) goes to `%LOCALAPPDATA%\PulseTune\data\state.json`.
+- To build the exe yourself on Windows, run `packaging\build_windows.bat`. It needs 64-bit Python 3.12 and installs PyInstaller.
+- The exe is built and checked (tests, version print, read-only smoke test run) on a Windows runner without an AMD GPU. Live tuning on an RX 6650 XT was not tested there. Run `PulseTune.exe --smoke-test` on your card first.
+
 Run `py app.py --smoke-test` before the first tuning session. It checks the live driver path and prints clear hints. It does not start the dashboard and does not change any setting.
 
 The app is a local server. Keep the console window open while you use it. Press `Ctrl+C` to stop.
@@ -195,8 +210,16 @@ The dashboard and backend use only the Python standard library; `amd-adlx` is op
 ```text
 .
   app.py                  Entry point (HTTP server + browser open)
+  PulseTune.spec          PyInstaller build file for the Windows exe
   requirements.txt        Official ADLX Python wheel on Windows x64
   run.bat                 Windows helper
+  packaging/
+    build_windows.bat     One-step build: tests, then dist\PulseTune.exe
+    run_tests.py          Test runner (skips the non-Windows-only test on Windows)
+    pulsetune.ico         App icon
+    version_info.txt      Windows version resource
+  .github/workflows/
+    windows-build.yml     Builds PulseTune.exe on Windows and attaches it to the release
   engine/
     safety.py             Limits, fan curves, profile clamping
     profiles.py           Built-in and saved profiles
@@ -214,7 +237,8 @@ The dashboard and backend use only the Python standard library; `amd-adlx` is op
     styles.css            Dark cockpit styling
     app.js                State, charts, forms, benchmark wiring
     benchmark.js          WebGL2 GPU load and FPS measurement
-  tests/                  60 unit, API, and fake-ADLX tests
+  dx12_upscaler/          DirectX 12 upscaler prototype (source + Python reference)
+  tests/                  71 unit, API, and fake-ADLX tests
   data/                   state.json is created here at runtime (ignored)
 ```
 
@@ -223,6 +247,8 @@ Run tests:
 ```bash
 python3 -m unittest discover -s tests -v
 ```
+
+On Windows, `py packaging\run_tests.py` runs the same suite and skips the one test that checks the non-Windows ADLX message.
 
 API summary (JSON; mutations answer `{"ok": true, "data": ...}`):
 
@@ -247,7 +273,7 @@ POST   /api/games/<id>/launch
 POST   /api/games/scan/steam
 ```
 
-Data is stored in `data/state.json`. Delete that file to reset profiles, games, safety settings, and benchmark history.
+Data is stored in `data/state.json` (for the single-file exe: `%LOCALAPPDATA%\PulseTune\data\state.json`). Delete that file to reset profiles, games, safety settings, and benchmark history.
 
 ## License
 
