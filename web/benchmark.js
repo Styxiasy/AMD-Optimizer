@@ -1,9 +1,12 @@
 // WebGL2 GPU load used by the benchmark and by the auto-tuner.
-// It renders a heavy fractal field at 1920x1080, synchronises each frame,
-// and measures achieved frame rate instead of trusting requestAnimationFrame's
-// VSync rate. The shader is deliberately heavy (many raymarching iterations,
-// per-iteration trig domain warping, ambient occlusion, and a second light) so
-// the GPU is genuinely saturated and the measured FPS reflects real throughput.
+// It renders a DX12-class heavy scene at 2560x1440 and synchronises each
+// frame, measuring achieved frame rate instead of trusting requestAnimationFrame's
+// VSync rate. The shader is deliberately extreme so the GPU is genuinely saturated:
+// 2x2 supersampling, a 180-step raymarcher with a six-level folding fractal,
+// double per-iteration trig domain warping, six shadow-casting lights, an
+// ambient-occlusion accumulation, finite-difference normals, and a reflection
+// bounce. This matches the work a modern DX12 renderer does per pixel, so the
+// measured FPS reflects real render throughput.
 
 const VERTEX_SOURCE = `#version 300 es
 precision highp float;
@@ -18,71 +21,206 @@ uniform vec2 u_res;
 uniform float u_time;
 out vec4 outColor;
 
+#define PI 3.14159265359
+
 mat2 rot(float a) {
   float c = cos(a);
   float s = sin(a);
   return mat2(c, -s, s, c);
 }
 
-void main() {
-  vec2 uv = (gl_FragCoord.xy * 2.0 - u_res) / min(u_res.x, u_res.y);
-  vec3 ro = vec3(0.0, 0.0, -3.1);
-  vec3 rd = normalize(vec3(uv, 1.55));
-  float t = 0.12;
-  float glow = 0.0;
-  float density = 0.0;
+float smin(float a, float b, float k) {
+  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
+  return mix(b, a, h) - k * h * (1.0 - h);
+}
 
-  // Heavy raymarcher: 200 iterations, a four-level folding fractal, a
-  // per-iteration trig domain warp (which cannot be hoisted), and an
-  // ambient-occlusion accumulation. This saturates the GPU so the measured
-  // frame rate is a real throughput number, not a light-load idle number.
-  for (int i = 0; i < 200; i++) {
+float sdSphere(vec3 p, float r) {
+  return length(p) - r;
+}
+
+float sdTorus(vec3 p, vec2 t) {
+  vec2 q = vec2(length(p.xz) - t.x, p.y);
+  return length(q) - t.y;
+}
+
+// Folded fractal with six fold levels, each rotated by time. Each level does
+// two trig rotations, so the fold chain alone is heavy trig that cannot be
+// hoisted.
+float sdFractal(vec3 p) {
+  float scale = 1.0;
+  float d = 1e9;
+  for (int i = 0; i < 6; i++) {
+    float fi = float(i);
+    float a = u_time * 0.15 + fi * 0.31;
+    p.xy *= rot(a + fi * 0.13);
+    p.yz *= rot(a * 0.8 + fi * 0.07);
+    p = abs(p) - vec3(0.42) * scale;
+    d = min(d, length(p) - 0.16 * scale);
+    scale *= 0.5;
+  }
+  return d;
+}
+
+float sdScene(vec3 p) {
+  float f = sdFractal(p);
+  float sphere = sdSphere(p - vec3(0.0, 0.0, 0.0), 0.85);
+  float torus = sdTorus(p - vec3(0.0, 0.3, 0.0), vec2(1.25, 0.35));
+  float d = smin(f, sphere, 0.22);
+  d = smin(d, torus, 0.16);
+  d = min(d, p.y + 2.0);
+  return d;
+}
+
+vec3 calcNormal(vec3 p) {
+  vec2 e = vec2(1.0, -1.0);
+  float h = 0.0015;
+  return normalize(
+    e.xyy * sdScene(p + e.xyy * h) +
+    e.yyx * sdScene(p + e.yyx * h) +
+    e.yxy * sdScene(p + e.yxy * h) +
+    e.xxx * sdScene(p + e.xxx * h)
+  );
+}
+
+float softShadow(vec3 ro, vec3 rd, float mint, float maxt, float k) {
+  float res = 1.0;
+  float t = mint;
+  for (int i = 0; i < 16; i++) {
+    float h = sdScene(ro + rd * t);
+    if (h < 0.0015) return 0.0;
+    res = min(res, k * h / t);
+    t += clamp(h, 0.01, 0.25);
+    if (t > maxt) break;
+  }
+  return clamp(res, 0.0, 1.0);
+}
+
+bool march(vec3 ro, vec3 rd, out vec3 hp, out vec3 hn, out float glow, out float density) {
+  float t = 0.08;
+  float g = 0.0;
+  float den = 0.0;
+  bool hit = false;
+  for (int i = 0; i < 180; i++) {
     float fi = float(i);
     vec3 p = ro + rd * t;
-    float w1 = u_time * 0.17 + 0.12 * sin(u_time * 0.31 + fi * 0.04);
-    float w2 = 0.38 + u_time * 0.06 + 0.09 * cos(u_time * 0.23 + fi * 0.03);
-    p.xz *= rot(w1);
-    p.xy *= rot(w2);
+    // Double per-iteration trig domain warp (cannot be hoisted out of the loop).
+    float w1 = u_time * 0.2 + 0.1 * sin(u_time * 0.4 + fi * 0.05);
+    float w2 = 0.3 + u_time * 0.08 + 0.08 * cos(u_time * 0.3 + fi * 0.04);
     vec3 q = p;
-    float d = length(q) - 0.92;
-    q = abs(q) - vec3(0.56, 0.56, 0.56);
-    d = min(d, length(q) - 0.36);
-    q = abs(q) - vec3(0.27, 0.27, 0.27);
-    d = min(d, length(q) - 0.15);
-    q = abs(q) - vec3(0.13, 0.13, 0.13);
-    d = min(d, length(q) - 0.07);
-    density += exp(-t * 0.32);
-    glow += (0.045 / max(0.045, d * d + 0.02)) * exp(-t * 0.32);
-    if (d < 0.002) break;
-    t += clamp(d, 0.028, 0.55) * 0.58;
-    if (t > 9.5) break;
+    q.xz *= rot(w1);
+    q.xy *= rot(w2);
+    q.yz *= rot(w1 * 0.7);
+    float d = sdScene(q);
+    den += exp(-t * 0.3);
+    g += (0.03 / max(0.03, d * d + 0.015)) * exp(-t * 0.3);
+    if (d < 0.0018) {
+      hit = true;
+      hp = q;
+      break;
+    }
+    t += clamp(d, 0.03, 0.6) * 0.6;
+    if (t > 14.0) break;
+  }
+  if (hit) {
+    hn = calcNormal(hp);
+  }
+  return hit;
+}
+
+const vec3 LP[6] = vec3[6](
+  vec3(4.0, 5.0, 3.0),
+  vec3(-4.0, 4.0, 3.0),
+  vec3(0.0, 6.0, -4.0),
+  vec3(5.0, -2.0, 4.0),
+  vec3(-5.0, -1.0, 3.0),
+  vec3(1.0, 3.0, 5.0)
+);
+const vec3 LC[6] = vec3[6](
+  vec3(1.0, 0.7, 0.4),
+  vec3(0.4, 0.7, 1.0),
+  vec3(0.5, 1.0, 0.7),
+  vec3(1.0, 0.5, 0.7),
+  vec3(0.7, 0.6, 1.0),
+  vec3(0.4, 1.0, 0.9)
+);
+
+// Six shadow-casting lights, each with its own attenuation and soft shadow.
+void shade(vec3 pos, vec3 nrm, out vec3 light) {
+  light = vec3(0.0);
+  for (int i = 0; i < 6; i++) {
+    vec3 ld = normalize(LP[i] - pos);
+    float dist = length(LP[i] - pos);
+    float atten = 1.0 / (1.0 + 0.04 * dist * dist);
+    float diff = max(dot(nrm, ld), 0.0);
+    float sh = softShadow(pos + nrm * 0.02, ld, 0.02, dist, 8.0);
+    light += LC[i] * diff * atten * sh;
+  }
+  light += vec3(0.06, 0.07, 0.09);
+}
+
+void main() {
+  vec2 frag = gl_FragCoord.xy;
+  vec3 col = vec3(0.0);
+
+  // 2x2 supersampling: four SDF evaluations per pixel for edge-quality AA and
+  // quadruple the fragment work.
+  for (int s = 0; s < 4; s++) {
+    float sx = mod(float(s), 2.0) - 0.5;
+    float sy = mod(floor(float(s) / 2.0), 2.0) - 0.5;
+    vec2 uv = ((frag + vec2(sx, sy)) * 2.0 - u_res) / min(u_res.x, u_res.y);
+
+    vec3 ro = vec3(0.0, 0.2, -4.2);
+    vec3 rd = normalize(vec3(uv, 1.6));
+    float ang = u_time * 0.05;
+    mat2 cr = rot(ang);
+    ro.xz = cr * ro.xz;
+    rd.xz = cr * rd.xz;
+
+    vec3 hp;
+    vec3 hn;
+    float glow;
+    float den;
+    bool hit = march(ro, rd, hp, hn, glow, den);
+
+    float ao = clamp(1.0 - den * 0.012, 0.0, 1.0);
+    vec3 base = vec3(0.18, 0.32, 0.55);
+    vec3 colP = base * ao;
+
+    vec3 light = vec3(0.0);
+    if (hit) {
+      shade(hp, hn, light);
+      colP += light;
+      colP += vec3(1.0, 0.5, 0.2) * pow(clamp(glow * 0.3, 0.0, 1.0), 2.0);
+
+      // One reflection bounce with its own march, then a cheap emissive tint.
+      vec3 roR = hp + hn * 0.02;
+      vec3 rdR = reflect(rd, hn);
+      vec3 hpR;
+      vec3 hnR;
+      float gR;
+      float denR;
+      bool hitR = march(roR, rdR, hpR, hnR, gR, denR);
+      vec3 reflCol;
+      if (hitR) {
+        reflCol = vec3(0.25, 0.4, 0.6) * ao + vec3(0.1, 0.15, 0.2) * gR;
+      } else {
+        reflCol = mix(vec3(0.08, 0.12, 0.2), vec3(0.25, 0.4, 0.6), clamp(gR, 0.0, 1.0));
+      }
+      colP += reflCol * 0.45;
+    }
+
+    colP *= glow;
+    col += colP;
   }
 
-  float ao = clamp(1.0 - density * 0.012, 0.0, 1.0);
-
-  vec3 amber = vec3(1.0, 0.30, 0.06);
-  vec3 teal = vec3(0.08, 0.72, 0.68);
-  vec3 blue = vec3(0.13, 0.22, 0.62);
-  vec3 col = mix(blue, teal, smoothstep(-1.3, 1.3, uv.x + 0.35 * sin(u_time * 0.27)));
-  col = mix(col, amber, smoothstep(0.25, 1.45, glow));
-  col += amber * pow(max(0.0, glow * 0.23), 2.2);
-
-  // Second light term for extra ALU work and richer shading.
-  vec3 lightDir = normalize(vec3(0.4, 0.8, 0.45));
-  float lambert = max(dot(normalize(vec3(uv * 0.5, 1.0)), lightDir), 0.0);
-  col *= (0.75 + 0.25 * lambert);
-
-  col *= ao;
-  col *= 0.05;
-  float vig = clamp(1.0 - 0.42 * dot(uv, uv), 0.0, 1.0);
-  col *= vig;
+  col /= 4.0;
   col = col / (1.0 + col * 0.8);
-  col = pow(col, vec3(0.82));
+  col = pow(col, vec3(0.85));
   outColor = vec4(col, 1.0);
 }`;
 
-const WIDTH = 1920;
-const HEIGHT = 1080;
+const WIDTH = 2560;
+const HEIGHT = 1440;
 
 export class BenchmarkEngine {
   constructor() {
@@ -220,11 +358,11 @@ export class BenchmarkEngine {
     if (!this.running) return;
     const now = performance.now();
 
-    // Warm-up: compile pipelines and fill the queue before counting frames.
-    // The heavy shader needs a longer settle than a light one.
+    // Warm-up: the extreme DX12-class pipeline needs a longer settle before
+    // counting frames, so the clocks ramp up and the queue fills.
     if (this.countStart === null) {
       this._draw((now - this.startedAt) / 1000);
-      if (now - this.startedAt >= 500) {
+      if (now - this.startedAt >= 700) {
         this.countStart = performance.now();
         this.startedAt = this.countStart;
         this.lastSampleAt = this.countStart;
