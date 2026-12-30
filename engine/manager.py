@@ -23,13 +23,13 @@ from .profiles import (
 from .adlx_live import SENSOR_HINT
 from .providers import ProviderError, create_provider, simulation_smoke_report
 from .safety import (
-    CARD,
     DEFAULT_SAFETY,
     estimated_power_cap_w,
     resolve_settings,
     safety_status,
     validate_safety,
 )
+from .cards import resolve_card
 from .steam import scan_steam
 from .store import StateStore
 from .tuner import run_auto_tune
@@ -97,6 +97,21 @@ class Manager:
             self.provider, self.fallback_reason = create_provider(mode, sim_thermal_scale)
         self.mode = self.provider.mode
         self.info = self.provider.info()
+
+        # Resolve the detected GPU to a safe envelope. The card registry
+        # supplies per-card defaults for known Radeon GPUs and a conservative
+        # generic envelope for anything else, so PulseTune can tune any AMD
+        # card. The user's saved safety settings still win if present.
+        self.card = resolve_card(
+            self.info.get("name"),
+            self.info.get("vram_total_mb"),
+            self.info.get("board_power_w"),
+        )
+        card_base = self.card.get("safety") or copy.deepcopy(DEFAULT_SAFETY)
+        try:
+            self.safety = validate_safety(loaded.get("safety") or card_base, base=card_base)
+        except Exception:
+            self.safety = copy.deepcopy(card_base)
 
         self.history = []
         self.current_reading = None
@@ -632,7 +647,7 @@ class Manager:
                 },
                 "tuning_blocked_reason": self._tuning_block_reason_locked(),
                 "gpu": copy.deepcopy(self.info),
-                "card": copy.deepcopy(CARD),
+                "card": copy.deepcopy(self.card),
                 "reading": reading,
                 "safety": copy.deepcopy(self.safety),
                 "status": safety_status(reading or {}, self.safety),
@@ -656,10 +671,12 @@ class Manager:
                 "tuner": tuner_public,
                 "auto_result": copy.deepcopy(self.auto_result),
                 "games": games_public,
-                "game_presets": game_presets(),
+                "game_presets": game_presets(self.card.get("vram_gb")),
                 "events": copy.deepcopy(self.events[-30:]),
                 "guard_events": copy.deepcopy(self.guard_events[-20:]),
-                "power_cap_w": estimated_power_cap_w(self.safety),
+                "power_cap_w": estimated_power_cap_w(
+                    self.safety, self.card.get("board_power_w")
+                ),
                 "server_time": time.time(),
                 "defaults": {
                     "step_seconds": 12,

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>PulseTune · RX 6650 XT Game Launcher and Safe Auto-Tuner</title>
+  <title>PulseTune · AMD Radeon Game Launcher and Safe Auto-Tuner</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff6a2b'/%3E%3Cpath d='M5 17h6l3-8 5 15 3-8 2 4h3' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -39,7 +39,7 @@
         <span class="brand-mark"><svg><use href="#i-pulse"></use></svg></span>
         <span class="brand-text">
           <strong>PulseTune</strong>
-          <small>RX 6650 XT Edition</small>
+          <small>AMD Radeon Edition</small>
         </span>
       </a>
 
@@ -107,11 +107,11 @@
               <div class="hero-top">
                 <div class="hero-copy">
                   <div class="badge-row">
-                    <span class="badge badge-ember">RX 6650 XT PROFILE</span>
+                    <span class="badge badge-ember" id="dashCardBadge">GPU PROFILE</span>
                     <span class="badge" id="dashModeBadge">SIMULATION</span>
                   </div>
-                  <h2 id="dashGpuName">AMD Radeon RX 6650 XT</h2>
-                  <p class="hero-sub" id="dashGpuSub">RDNA 2 · 8 GB · 180 W typical board power</p>
+                  <h2 id="dashGpuName">AMD Radeon GPU</h2>
+                  <p class="hero-sub" id="dashGpuSub">Detecting GPU…</p>
                   <p class="hero-status" id="dashStatusMessage">Waiting for the first GPU reading…</p>
                 </div>
                 <div class="hero-actions">
@@ -393,7 +393,7 @@
         <!-- ================================== GAMES ================================== -->
         <section class="view" id="view-games" data-view="games">
           <div class="section-row">
-            <div><span class="eyebrow">Launcher</span><h2>Game library</h2><p class="muted">Each game gets a GPU tuning profile plus an RX 6650 XT in-game starting preset and notes. Launching applies the tuning profile, then starts the game.</p></div>
+            <div><span class="eyebrow">Launcher</span><h2>Game library</h2><p class="muted">Each game gets a GPU tuning profile plus an in-game starting preset and notes. Launching applies the tuning profile, then starts the game.</p></div>
             <div class="row-actions">
               <button class="btn btn-ghost" id="scanSteamBtn" type="button"><svg><use href="#i-refresh"></use></svg>Scan Steam</button>
               <button class="btn btn-primary" id="addGameBtn" type="button"><svg><use href="#i-plus"></use></svg>Add game</button>
@@ -404,11 +404,11 @@
 
           <div class="games-info-grid">
             <section class="card">
-              <div class="playbook-head"><span class="playbook-icon"><svg><use href="#i-game"></use></svg></span><div><span class="eyebrow">RX 6650 XT playbook</span><h3>Best in-game starting points</h3></div></div>
+              <div class="playbook-head"><span class="playbook-icon"><svg><use href="#i-game"></use></svg></span><div><span class="eyebrow">AMD GPU playbook</span><h3>Best in-game starting points</h3></div></div>
               <ul class="playbook-list">
                 <li><strong>1080p high refresh:</strong> FSR Quality or native AA. Cap FPS 2–3 below your refresh rate and enable FreeSync.</li>
-                <li><strong>1440p:</strong> FSR Quality, High textures, Medium shadows. Keep the VRAM budget under about 7.2 GB on this 8 GB card.</li>
-                <li><strong>Ray tracing:</strong> use it only at 1080p with FSR Quality and a lighter RT preset. The RX 6650 XT has limited RT headroom.</li>
+                <li><strong>1440p:</strong> FSR Quality, High textures, Medium shadows. Keep the VRAM budget within your card's memory.</li>
+                <li><strong>Ray tracing:</strong> use it only at 1080p with FSR Quality and a lighter RT preset. RT headroom varies by card.</li>
                 <li><strong>Stutter check:</strong> keep the Windows game on an SSD and close browser tabs before a long session.</li>
               </ul>
             </section>
@@ -491,7 +491,7 @@
                 <div><span class="eyebrow">Guard rails</span><h2>Safety envelope</h2></div>
                 <span class="badge badge-teal" id="sfGuardPill">ARMED</span>
               </div>
-              <p class="muted">The defaults keep the RX 6650 XT below AMD's absolute hotspot limit of about 110 °C. The tool never exceeds AMD's reported tuning ranges and never raises voltage above stock.</p>
+              <p class="muted">The defaults keep the card below AMD's absolute hotspot limit of about 110 °C. The tool never exceeds AMD's reported tuning ranges and never raises voltage above stock.</p>
               <form id="safetyForm" autocomplete="off">
                 <div class="form-grid">
                   <div class="field">

@@ -328,5 +328,12 @@ def safety_status(sample, safety):
     }
 
 
-def estimated_power_cap_w(safety):
-    return round(CARD["board_power_w"] * (1.0 + float(safety["power_limit_cap_pct"]) / 100.0))
+def estimated_power_cap_w(safety, board_power_w=None):
+    """Estimate the power cap in watts for a safety envelope.
+
+    Uses the actual board power when provided (the live backend reads the
+    real value from ADLX), otherwise falls back to the reference card. This
+    keeps the cap correct for any AMD GPU, not just the RX 6650 XT.
+    """
+    power = CARD["board_power_w"] if board_power_w is None else float(board_power_w)
+    return round(power * (1.0 + float(safety["power_limit_cap_pct"]) / 100.0))
