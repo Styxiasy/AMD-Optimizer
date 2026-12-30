@@ -308,7 +308,7 @@
               </div>
 
               <div class="load-canvas-wrap" id="tuneLoadWrap">
-                <canvas id="tuneCanvas" width="1920" height="1080"></canvas>
+                <canvas id="tuneCanvas" width="2560" height="1440"></canvas>
                 <div class="load-overlay" id="tuneLoadOverlay">
                   <span class="live-dot"></span>
                   <strong id="tuneLoadFps">GPU load idle</strong>
@@ -344,7 +344,7 @@
                 <span class="badge" id="benchBadge">READY</span>
               </div>
               <div class="bench-canvas-wrap">
-                <canvas id="benchCanvas" width="1920" height="1080" aria-label="GPU benchmark render"></canvas>
+                <canvas id="benchCanvas" width="2560" height="1440" aria-label="GPU benchmark render"></canvas>
                 <div class="bench-overlay">
                   <div class="bench-live"><strong id="benchLiveFps">--</strong><span>FPS · live load</span></div>
                   <div class="bench-overlay-bottom">
@@ -362,7 +362,7 @@
                 <button class="btn btn-primary" id="benchStartBtn" type="button"><svg><use href="#i-play"></use></svg>Run benchmark</button>
                 <button class="btn btn-danger-ghost hidden" id="benchStopBtn" type="button"><svg><use href="#i-x"></use></svg>Stop</button>
               </div>
-              <p class="hint" id="benchHint">A heavy 1080p fractal shader runs in this browser and fully loads the GPU. On the live backend, temperatures and clocks come from AMD ADLX. In simulation, all values come from the model.</p>
+              <p class="hint" id="benchHint">A DX12-class 1440p scene with supersampling, six shadow-casting lights and reflections runs in this browser and fully loads the GPU, so the measured FPS reflects real render throughput. On the live backend, temperatures and clocks come from AMD ADLX. In simulation, all values come from the model.</p>
             </section>
 
             <section class="card bench-latest span-4">
