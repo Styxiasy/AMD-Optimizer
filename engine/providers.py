@@ -19,7 +19,7 @@ from .adlx_live import (  # noqa: F401
     run_hardware_smoke_test,
     simulation_smoke_report,
 )
-from .safety import resolve_settings
+from .safety import interp_curve, resolve_settings
 
 AUTO_FAN_CURVE = [
     [40, 0],
@@ -34,22 +34,6 @@ AUTO_FAN_CURVE = [
 
 def _clamp(value, low, high):
     return max(low, min(high, value))
-
-
-def _interp_curve(points, temp):
-    if not points:
-        return 0.0
-    if temp <= points[0][0]:
-        return float(points[0][1])
-    if temp >= points[-1][0]:
-        return float(points[-1][1])
-    for (t0, s0), (t1, s1) in zip(points, points[1:]):
-        if t0 <= temp <= t1:
-            if t1 == t0:
-                return float(s1)
-            ratio = (temp - t0) / float(t1 - t0)
-            return float(s0) + (float(s1) - float(s0)) * ratio
-    return float(points[-1][1])
 
 
 class SimProvider:
@@ -153,10 +137,10 @@ class SimProvider:
 
         def fan_for_temp(temp):
             if curve:
-                return _interp_curve(curve, temp)
+                return interp_curve(curve, temp)
             if not active and temp < 48.0:
                 return 0.0
-            return _interp_curve(AUTO_FAN_CURVE, temp)
+            return interp_curve(AUTO_FAN_CURVE, temp)
 
         # Find the self-consistent equilibrium (fan curve and temperature affect
         # each other). This avoids a fake overshoot when the model is sped up.

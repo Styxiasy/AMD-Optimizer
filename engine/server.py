@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from . import VERSION
 from .manager import ConflictError, GameLaunchError, NotFoundError
 from .providers import ProviderError
 
@@ -44,7 +45,7 @@ class PulseServer(ThreadingHTTPServer):
 
 class PulseHandler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "PulseTune/1.2"
+    server_version = f"PulseTune/{VERSION}"
 
     # Keep the console clean while serving a single-page app.
     def log_message(self, fmt, *args):
@@ -57,6 +58,14 @@ class PulseHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        # The dashboard is fully self-hosted (no inline scripts or remote
+        # resources). style-src keeps 'unsafe-inline' because the app sets
+        # element styles from JavaScript.
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+            "img-src 'self' data:; connect-src 'self'; form-action 'self'",
+        )
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -96,12 +105,11 @@ class PulseHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = unquote(urlparse(self.path).path)
         if path == "/api/status":
-            self._send_json(HTTPStatus.OK, self.server.manager.status())
+            self._send_ok(self.server.manager.status())
             return
         if path == "/api/health":
-            self._send_json(
-                HTTPStatus.OK,
-                {"ok": True, "mode": self.server.manager.mode, "version": "1.2.0"},
+            self._send_ok(
+                {"mode": self.server.manager.mode, "version": VERSION}
             )
             return
         self._serve_static(path)
@@ -113,8 +121,6 @@ class PulseHandler(BaseHTTPRequestHandler):
             data = self._read_json()
             if path == "/api/profiles":
                 self._send_ok(manager.create_profile(data))
-            elif path == "/api/profiles/apply":
-                self._send_ok(manager.apply_profile(data.get("id")))
             elif path == "/api/profiles/apply":
                 self._send_ok(manager.apply_profile(data.get("id")))
             elif path == "/api/profiles/reset":
@@ -168,7 +174,7 @@ class PulseHandler(BaseHTTPRequestHandler):
             # DELETE has no body, but require a JSON content type so a random
             # cross-site form cannot trigger it.
             content_type = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
-            if content_type and content_type != "application/json":
+            if content_type != "application/json":
                 raise ValueError("Requests must use Content-Type: application/json.")
             match = GAME_RE.match(path)
             if match:
@@ -179,19 +185,6 @@ class PulseHandler(BaseHTTPRequestHandler):
                 self._send_ok(manager.delete_profile(match.group(1)))
                 return
             self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown API endpoint.")
-        except Exception as exc:
-            self._handle_exception(exc)
-
-    def do_PATCH(self):
-        path = unquote(urlparse(self.path).path)
-        manager = self.server.manager
-        try:
-            data = self._read_json()
-            match = GAME_RE.match(path)
-            if match:
-                self._send_ok(manager.update_game(match.group(1), data))
-            else:
-                self._send_error_json(HTTPStatus.NOT_FOUND, "Unknown API endpoint.")
         except Exception as exc:
             self._handle_exception(exc)
 
@@ -219,14 +212,6 @@ class PulseHandler(BaseHTTPRequestHandler):
             target.relative_to(web_dir)
         except Exception:
             self._send_error_json(HTTPStatus.FORBIDDEN, "Forbidden path.")
-            return
-        if not target.is_file():
-            self._send_error_json(HTTPStatus.NOT_FOUND, "File not found.")
-            return
-        try:
-            body = target.read_bytes()
-        except OSError:
-            self._send_error_json(HTTPStatus.INTERNAL_SERVER_ERROR, "Could not read file.")
             return
         if not target.is_file():
             self._send_error_json(HTTPStatus.NOT_FOUND, "File not found.")

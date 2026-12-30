@@ -49,6 +49,27 @@ MIN_CUSTOM_POWER_PCT = -15.0
 MAX_UNDERVOLT_MV = -100.0
 
 
+def interp_curve(points, temp):
+    """Interpolate a fan curve at a temperature.
+
+    Used by both provider backends (live and simulation) so the fan model
+    in the dashboard, the simulator, and the ADLX fan writer stay in sync.
+    """
+    if not points:
+        return 0.0
+    if temp <= points[0][0]:
+        return float(points[0][1])
+    if temp >= points[-1][0]:
+        return float(points[-1][1])
+    for (t0, s0), (t1, s1) in zip(points, points[1:]):
+        if t0 <= temp <= t1:
+            if t1 == t0:
+                return float(s1)
+            ratio = (temp - t0) / float(t1 - t0)
+            return float(s0) + (float(s1) - float(s0)) * ratio
+    return float(points[-1][1])
+
+
 def validate_safety(raw, base=None):
     """Return a clean safety dict, or raise ValueError with a clear message."""
     if not isinstance(raw, dict):

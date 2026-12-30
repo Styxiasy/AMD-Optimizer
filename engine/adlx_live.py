@@ -18,23 +18,7 @@ import re
 import time
 import uuid
 
-from .safety import resolve_settings, sanitize_fan_curve
-
-
-def _interp_curve(points, temp):
-    if not points:
-        return 0.0
-    if temp <= points[0][0]:
-        return float(points[0][1])
-    if temp >= points[-1][0]:
-        return float(points[-1][1])
-    for (t0, s0), (t1, s1) in zip(points, points[1:]):
-        if t0 <= temp <= t1:
-            if t1 == t0:
-                return float(s1)
-            ratio = (temp - t0) / float(t1 - t0)
-            return float(s0) + (float(s1) - float(s0)) * ratio
-    return float(points[-1][1])
+from .safety import interp_curve, resolve_settings, sanitize_fan_curve
 
 ADLX_RESULT_HINTS = {
     "ADLX_OK": "The driver accepted the call.",
@@ -849,7 +833,7 @@ class AdlxProvider:
             target_points = []
             for index in range(count):
                 temp = t_first + (t_last - t_first) * index / float(count - 1)
-                target_points.append([int(round(temp)), int(round(_interp_curve(points, temp)))] )
+                target_points.append([int(round(temp)), int(round(interp_curve(points, temp)))] )
         else:
             target_points = points
         for state, point in zip(states, target_points):
