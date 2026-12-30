@@ -1,6 +1,9 @@
 // WebGL2 GPU load used by the benchmark and by the auto-tuner.
-// It renders a heavy fractal field, synchronises each frame, and measures
-// achieved frame rate instead of trusting requestAnimationFrame's VSync rate.
+// It renders a heavy fractal field at 1920x1080, synchronises each frame,
+// and measures achieved frame rate instead of trusting requestAnimationFrame's
+// VSync rate. The shader is deliberately heavy (many raymarching iterations,
+// per-iteration trig domain warping, ambient occlusion, and a second light) so
+// the GPU is genuinely saturated and the measured FPS reflects real throughput.
 
 const VERTEX_SOURCE = `#version 300 es
 precision highp float;
@@ -27,22 +30,35 @@ void main() {
   vec3 rd = normalize(vec3(uv, 1.55));
   float t = 0.12;
   float glow = 0.0;
+  float density = 0.0;
 
-  for (int i = 0; i < 110; i++) {
+  // Heavy raymarcher: 200 iterations, a four-level folding fractal, a
+  // per-iteration trig domain warp (which cannot be hoisted), and an
+  // ambient-occlusion accumulation. This saturates the GPU so the measured
+  // frame rate is a real throughput number, not a light-load idle number.
+  for (int i = 0; i < 200; i++) {
+    float fi = float(i);
     vec3 p = ro + rd * t;
-    p.xz *= rot(u_time * 0.17 + 0.12 * sin(u_time * 0.31));
-    p.xy *= rot(0.38 + u_time * 0.06);
+    float w1 = u_time * 0.17 + 0.12 * sin(u_time * 0.31 + fi * 0.04);
+    float w2 = 0.38 + u_time * 0.06 + 0.09 * cos(u_time * 0.23 + fi * 0.03);
+    p.xz *= rot(w1);
+    p.xy *= rot(w2);
     vec3 q = p;
     float d = length(q) - 0.92;
     q = abs(q) - vec3(0.56, 0.56, 0.56);
     d = min(d, length(q) - 0.36);
     q = abs(q) - vec3(0.27, 0.27, 0.27);
     d = min(d, length(q) - 0.15);
+    q = abs(q) - vec3(0.13, 0.13, 0.13);
+    d = min(d, length(q) - 0.07);
+    density += exp(-t * 0.32);
     glow += (0.045 / max(0.045, d * d + 0.02)) * exp(-t * 0.32);
     if (d < 0.002) break;
     t += clamp(d, 0.028, 0.55) * 0.58;
     if (t > 9.5) break;
   }
+
+  float ao = clamp(1.0 - density * 0.012, 0.0, 1.0);
 
   vec3 amber = vec3(1.0, 0.30, 0.06);
   vec3 teal = vec3(0.08, 0.72, 0.68);
@@ -50,6 +66,13 @@ void main() {
   vec3 col = mix(blue, teal, smoothstep(-1.3, 1.3, uv.x + 0.35 * sin(u_time * 0.27)));
   col = mix(col, amber, smoothstep(0.25, 1.45, glow));
   col += amber * pow(max(0.0, glow * 0.23), 2.2);
+
+  // Second light term for extra ALU work and richer shading.
+  vec3 lightDir = normalize(vec3(0.4, 0.8, 0.45));
+  float lambert = max(dot(normalize(vec3(uv * 0.5, 1.0)), lightDir), 0.0);
+  col *= (0.75 + 0.25 * lambert);
+
+  col *= ao;
   col *= 0.05;
   float vig = clamp(1.0 - 0.42 * dot(uv, uv), 0.0, 1.0);
   col *= vig;
@@ -58,8 +81,8 @@ void main() {
   outColor = vec4(col, 1.0);
 }`;
 
-const WIDTH = 960;
-const HEIGHT = 540;
+const WIDTH = 1920;
+const HEIGHT = 1080;
 
 export class BenchmarkEngine {
   constructor() {
@@ -198,9 +221,10 @@ export class BenchmarkEngine {
     const now = performance.now();
 
     // Warm-up: compile pipelines and fill the queue before counting frames.
+    // The heavy shader needs a longer settle than a light one.
     if (this.countStart === null) {
       this._draw((now - this.startedAt) / 1000);
-      if (now - this.startedAt >= 300) {
+      if (now - this.startedAt >= 500) {
         this.countStart = performance.now();
         this.startedAt = this.countStart;
         this.lastSampleAt = this.countStart;
