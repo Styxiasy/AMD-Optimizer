@@ -403,12 +403,12 @@ class AdlxProvider:
             )
         if not gpus:
             raise ProviderUnavailable(
-                "ADLX found no AMD GPU. Check that the RX 6650 XT is enabled in Device Manager "
-                "and that the display is connected to it.",
+                "ADLX found no AMD GPU. Check that your AMD Radeon GPU is enabled in Device "
+                "Manager and that the display is connected to it.",
                 checks=self._checks,
                 stage="initialize",
                 call="GetGPUs",
-                hint="Update or reinstall AMD Software: Adrenalin, or move the display cable to the RX 6650 XT.",
+                hint="Update or reinstall AMD Software: Adrenalin, or move the display cable to your AMD Radeon GPU.",
             )
         names = [item["name"] for item in self._gpus_info]
         radeon = [gpu for gpu, name in zip(gpus, names) if "radeon" in name.lower()]
@@ -1436,7 +1436,7 @@ def run_hardware_smoke_test(adlx_module=None, sample_count=3, interval=0.35):
 def simulation_smoke_report(info=None):
     """Read-only report used when no hardware backend is active."""
     started = time.time()
-    gpu = (info or {}).get("name", "AMD Radeon RX 6650 XT (simulation model)")
+    gpu = (info or {}).get("name", "AMD Radeon GPU (simulation model)")
     checks = [
         {
             "id": "simulation",

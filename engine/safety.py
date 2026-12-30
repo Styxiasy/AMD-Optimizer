@@ -1,8 +1,9 @@
-"""Safety limits, fan curves, and profile resolution for the RX 6650 XT.
+"""Safety limits, fan curves, and profile resolution.
 
 All tuning requests pass through this module. Providers never receive an
 unclamped value. The defaults stay well below AMD's absolute hotspot limit
-(about 110 C on the RX 6650 XT) and never raise voltage above stock.
+and never raise voltage above stock. CARD holds the RX 6650 XT reference
+values used when no per-card envelope is supplied.
 """
 from __future__ import annotations
 
