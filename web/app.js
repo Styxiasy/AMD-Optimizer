@@ -429,13 +429,23 @@ function renderDashboard(data) {
     modeBadge.textContent = data.mode === 'live' ? 'LIVE ADLX' : 'SIMULATION';
     modeBadge.className = `badge ${data.mode === 'live' ? 'badge-live' : 'badge-sim'}`;
   }
-  setText('#dashGpuName', data.gpu ? data.gpu.name : 'AMD Radeon RX 6650 XT');
+  const cardBadge = $('#dashCardBadge');
+  if (cardBadge) {
+    if (data.card && data.card.matched) {
+      cardBadge.textContent = `${data.card.profile.toUpperCase()} PROFILE`;
+    } else {
+      cardBadge.textContent = 'GENERIC SAFE ENVELOP';
+    }
+  }
+  setText('#dashGpuName', data.gpu ? data.gpu.name : 'AMD Radeon GPU');
+  const gpu = data.gpu || {};
   const vram = data.mode === 'live' && reading.vram_used_mb != null
-    ? `${num(reading.vram_used_mb / 1024, 1)} / ${data.gpu.vram_gb} GB VRAM in use`
-    : `${data.gpu ? data.gpu.vram_gb : 8} GB VRAM`;
+    ? `${num(reading.vram_used_mb / 1024, 1)} / ${gpu.vram_gb || 8} GB VRAM in use`
+    : `${gpu.vram_gb || 8} GB VRAM`;
+  const cardLabel = (data.card && data.card.matched) ? 'Tuned profile' : 'Generic safe envelope';
   setText(
     '#dashGpuSub',
-    `${data.gpu ? data.gpu.architecture : 'RDNA 2'} · ${data.gpu ? data.gpu.board_power_w : 180} W typical board power · ${vram} · ${data.gpu ? data.gpu.backend : 'backend'}`
+    `${gpu.architecture || 'AMD GPU'} · ${gpu.board_power_w || 180} W typical board power · ${vram} · ${cardLabel}`
   );
   const statusEl = $('#dashStatusMessage');
   if (statusEl) {
@@ -1713,7 +1723,7 @@ function openGameModal(game = null) {
   root.innerHTML = `<div class="modal-backdrop" data-action="close-modal">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gameModalTitle">
       <div class="modal-head">
-        <div><span class="eyebrow">Launcher</span><h3 id="gameModalTitle">${editing ? 'Edit game' : 'Add a game'}</h3><p>Point to the game executable, pick a GPU tuning profile, and choose an RX 6650 XT in-game starting preset.</p></div>
+        <div><span class="eyebrow">Launcher</span><h3 id="gameModalTitle">${editing ? 'Edit game' : 'Add a game'}</h3><p>Point to the game executable, pick a GPU tuning profile, and choose an in-game starting preset.</p></div>
         <button class="icon-btn" type="button" data-action="close-modal" aria-label="Close">${icon('x')}</button>
       </div>
       <form id="gameForm" autocomplete="off">
@@ -1735,7 +1745,7 @@ function openGameModal(game = null) {
           <select id="gmProfile">${profileOptionsHTML(profiles, selectedProfile)}</select>
         </div>
         <div class="field">
-          <label for="gmPreset">RX 6650 XT in-game starting preset</label>
+          <label for="gmPreset">In-game starting preset</label>
           <select id="gmPreset">${presetOptionsHTML(presets, selectedPreset)}</select>
           <div class="preset-preview" id="gmPresetPreview"></div>
           <small class="hint">A starting point for the game's own graphics menu. PulseTune does not edit game files or in-game options for you.</small>

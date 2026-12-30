@@ -18,6 +18,7 @@ import re
 import time
 import uuid
 
+from .cards import resolve_card
 from .safety import interp_curve, resolve_settings, sanitize_fan_curve
 
 ADLX_RESULT_HINTS = {
@@ -184,6 +185,7 @@ class AdlxProvider:
         self._name = "AMD Radeon GPU"
         self._device_id = ""
         self._vram_mb = 8192
+        self._board_power_w = None
         self._gpus_info = []
         self._adlx_version = ""
         self._package_version = ""
@@ -693,24 +695,56 @@ class AdlxProvider:
                 "auto_tune": bool(pms_ok and self._capabilities["clock"] and self._capabilities["power"]),
             }
         )
+        self._read_board_power()
+
+    def _read_board_power(self):
+        """Read the card's total board power once, for the info payload.
+
+        The live sensor sample also reads GPUTotalBoardPower, but the card
+        descriptor (and thus the power cap and display) is built from info()
+        before the first sample, so capture it here. Falls back to None when
+        the driver does not report it.
+        """
+        if self._pms is None:
+            return
+        try:
+            metrics = self._invoke(
+                self._pms, "GetCurrentGPUMetrics", "GPU sensor metrics", self._gpu, stage="sensor"
+            )
+        except Exception:
+            return
+        if metrics is None:
+            return
+        fn = getattr(metrics, "GPUTotalBoardPower", None)
+        if not callable(fn):
+            return
+        try:
+            raw = fn()
+            value = float(raw)
+        except (TypeError, ValueError, Exception):
+            return
+        if value and value > 0:
+            self._board_power_w = value
 
     # ------------------------------------------------------------------ info
     def info(self):
         self._finish_capabilities()
         name = self._name
-        arch = "RDNA 2"
-        lowered = name.lower()
-        if "rx 7" in lowered or "rx 9" in lowered:
-            arch = "RDNA 3/4"
         vram_gb = int(round(self._vram_mb / 1024.0)) if self._vram_mb else 8
+        board_power_w = self._board_power_w if self._board_power_w else 180.0
+        # Resolve the card so the architecture and safe envelope reflect the
+        # detected GPU. The manager uses this for the card descriptor.
+        card = resolve_card(name, self._vram_mb, self._board_power_w)
         return {
             "name": name,
-            "architecture": arch,
+            "architecture": card.get("architecture") or "Unknown",
             "vram_gb": vram_gb,
             "vram_total_mb": int(self._vram_mb),
-            "board_power_w": 180,
+            "board_power_w": float(board_power_w),
             "backend": "AMD ADLX (official driver interface)",
             "is_simulation": False,
+            "card_matched": bool(card.get("matched")),
+            "card_profile": card.get("profile"),
             "device_id": self._device_id,
             "adlx_version": self._adlx_version,
             "package_version": self._package_version,
@@ -1061,22 +1095,26 @@ class AdlxProvider:
             f"amd-adlx package {self._package_version or 'version not reported'}.",
         )
 
-        name_lower = self._name.lower()
-        if "6650 xt" in name_lower:
+        card = resolve_card(self._name, self._vram_mb, self._board_power_w)
+        if card.get("matched"):
             add(
                 "gpu",
                 "Graphics processor",
                 "pass",
-                f"{self._name} (device ID {self._device_id or 'not reported'}, {self._vram_mb} MB VRAM).",
+                f"{self._name} (device ID {self._device_id or 'not reported'}, "
+                f"{self._vram_mb} MB VRAM, {card.get('board_power_w', 0):g} W board power, "
+                f"{card.get('architecture')}).",
+                f"PulseTune has a tuned safety envelope for the {card.get('profile')}.",
             )
         else:
             add(
                 "gpu",
                 "Graphics processor",
                 "warn",
-                f"{self._name} (device ID {self._device_id or 'not reported'}, {self._vram_mb} MB VRAM). "
-                f"{len(self._gpus_info)} AMD GPU(s) reported.",
-                "PulseTune safety defaults are tuned for the RX 6650 XT. Check the limits before tuning this GPU.",
+                f"{self._name} (device ID {self._device_id or 'not reported'}, "
+                f"{self._vram_mb} MB VRAM). {len(self._gpus_info)} AMD GPU(s) reported.",
+                "PulseTune does not have a specific profile for this GPU. A conservative "
+                "generic safety envelope will be used. Check the limits before tuning.",
             )
 
         if self._tuning is not None:

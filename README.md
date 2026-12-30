@@ -1,12 +1,14 @@
 # AMD Optimizer — PulseTune
 
-**Safe auto-tuner, benchmark, and game launcher for the AMD Radeon RX 6650 XT.**
+**Safe auto-tuner, benchmark, and game launcher for AMD Radeon GPUs.**
 
 **Version 1.3.0** · Local-only · No cloud · No telemetry
 
-PulseTune is a local web dashboard that benchmarks your RX 6650 XT, searches for the highest safe core clock and power limit under a strict temperature budget, watches thermals with a hard-limit guard, and launches games with the right tuning profile.
+PulseTune is a local web dashboard that benchmarks your AMD Radeon GPU, searches for the highest safe core clock and power limit under a strict temperature budget, watches thermals with a hard-limit guard, and launches games with the right tuning profile.
 
 It reads real sensors through AMD's official **ADLX** interface on Windows. When ADLX is not available, it runs in a clearly marked **Simulation** mode so the dashboard and logic still work.
+
+**Supports every AMD Radeon GPU.** PulseTune detects the installed card and applies a per-card safe envelope from its built-in card registry (RX 6000, 7000, and 9000 series across RDNA 2/3/4). Cards outside the registry fall back to a conservative generic envelope, so any AMD GPU can be tuned safely. The live backend always clamps to the driver-reported ranges, so no setting can exceed what the hardware and driver allow.
 
 ![PulseTune dashboard in simulation mode](docs/dashboard.png)
 
@@ -17,6 +19,7 @@ It reads real sensors through AMD's official **ADLX** interface on Windows. When
 ## Highlights
 
 - **Auto-Tune** searches for the best safe profile: baseline, cooling + power, clock steps, then a stability check under load.
+- **Card registry for every AMD Radeon GPU** — per-card safe envelopes for the RX 6000/7000/9000 series (RDNA 2/3/4), with a conservative generic envelope for unlisted cards.
 - **Benchmark** with a built-in WebGL2 shader stress test; saves the last 12 runs. Orphaned sessions auto-expire so a closed tab can never block a new run.
 - **Games** — add any executable, assign a profile and an in-game graphics preset, add notes, scan Steam, launch with the guard running. The previous profile is restored when the game exits.
 - **Thermal guard** samples every 0.5 s and resets to stock if a hard limit is hit.
@@ -48,8 +51,8 @@ Requirements:
 
 - 64-bit Windows 10 or 11
 - 64-bit Python 3.12–3.14 (`amd-adlx` 1.0.4 needs Python 3.12+)
-- AMD Software: Adrenalin driver with the ADLX runtime (the RX 6650 XT driver includes it)
-- An RX 6650 XT (other RDNA cards start; default limits target the 6650 XT)
+- AMD Software: Adrenalin driver with the ADLX runtime (included with Radeon drivers)
+- An AMD Radeon GPU (the card registry covers the RX 6000/7000/9000 series; other AMD cards use the conservative generic envelope)
 
 ```bat
 py -m pip install -r requirements.txt
@@ -141,7 +144,7 @@ The tuner searches for the best safe profile in this order:
 
 1. Measure a factory baseline.
 2. Apply an active cooling curve and the highest allowed power limit. If that reaches the temperature target, try lower power levels.
-3. Raise the core clock in even steps (50 MHz on the 6650 XT by default) while FPS improves and temperatures stay under both targets.
+3. Raise the core clock in even steps (a card-appropriate step, e.g. 50 MHz on the 6650 XT) while FPS improves and temperatures stay under both targets.
 4. Apply the best passing profile, then run a short **stability check under load** (up to 8 seconds, or 0.75 of a test window on the live path, minimum 4 seconds).
 5. Save the profile only if the stability check passes. The check fails and restores the previous safe profile if:
    - average FPS drops by 3% or more below the best trial,
@@ -167,12 +170,12 @@ In Simulation mode, FPS and sensors come from the model. On Windows with ADLX, t
 
 ### Games
 
-- Add any game executable with optional launch arguments, a GPU tuning profile, an RX 6650 XT in-game starting preset, and per-game notes. Use Edit to change them later.
+- Add any game executable with optional launch arguments, a GPU tuning profile, an in-game starting preset, and per-game notes. Use Edit to change them later.
 - **Scan Steam** reads local Steam libraries and adds games with a clear main executable. (A few Steam games must be started from Steam itself; PulseTune still applies the profile first if you launch that way.)
 - **Launch** applies the game's profile, starts the process, and keeps the thermal guard running while PulseTune stays open.
 - On launch failure, the previous profile is restored.
 - When the launched game exits, the profile that was active before launch is restored, completing the launch transaction.
-- The Games view also lists RX 6650 XT starting tips for 1080p, 1440p, ray tracing, and stutter control.
+- The Games view also lists in-game starting tips for 1080p, 1440p, ray tracing, and stutter control, scaled to the card's VRAM.
 
 PulseTune does **not** edit in-game graphics option files or game settings. The per-game **profile** controls GPU tuning; the preset is a starting point for the game's own menu. Each game card shows the preset settings, tips, and your notes.
 
@@ -186,10 +189,16 @@ PulseTune does **not** edit in-game graphics option files or game settings. The 
 
 ### Safety
 
+The default envelope is per-card: PulseTune's card registry assigns each known
+AMD Radeon GPU a safe envelope tuned to its thermal and power class. The
+example below is the RX 6650 XT reference envelope; other cards scale
+proportionally (the power ceiling is a percentage of the card's real board
+power, read from the driver).
+
 ```text
 RX 6650 XT reference: 180 W typical board power, AMD absolute hotspot limit about 110 °C
 
-Default PulseTune envelope:
+Default PulseTune envelope (RX 6650 XT):
   Edge target / hard limit:      78 °C / 85 °C
   Hotspot target / hard limit:   90 °C / 100 °C
   Power ceiling above factory:   +10% (max 198 W)
@@ -198,6 +207,10 @@ Default PulseTune envelope:
   Voltage:                       stock or lower, never above stock
   VRAM clock:                    unchanged
 ```
+
+For cards outside the registry, PulseTune uses a conservative generic
+envelope (lower power and clock caps) and warns in the smoke test, so an
+unknown GPU is never pushed near its limits.
 
 The **thermal guard** samples every 0.5 seconds while PulseTune is open:
 
@@ -245,9 +258,10 @@ The dashboard and backend use only the Python standard library; `amd-adlx` is op
     windows-build.yml     Builds PulseTune.exe on Windows and attaches it to the release
   engine/
     __init__.py           Single source of truth for the app version
+    cards.py              AMD GPU card registry and safe-envelope resolution
     safety.py             Limits, fan curves, profile clamping, shared interpolation
     profiles.py           Built-in and saved profiles
-    game_presets.py       RX 6650 XT in-game starting presets
+    game_presets.py       VRAM-aware in-game starting presets
     guard.py              Thermal guard state machine
     adlx_live.py          Hardened ADLX backend, diagnostics, read-only smoke test
     providers.py          Provider factory, simulation backend, live re-exports
@@ -262,7 +276,7 @@ The dashboard and backend use only the Python standard library; `amd-adlx` is op
     app.js                State, charts, forms, benchmark wiring
     benchmark.js          WebGL2 GPU load and FPS measurement
   dx12_upscaler/          DirectX 12 upscaler prototype (source + Python reference)
-  tests/                  75 unit, API, and fake-ADLX tests
+  tests/                  92 unit, API, and fake-ADLX tests
   docs/                   Screenshots and tuning guide
   data/                   state.json is created here at runtime (ignored)
 ```
