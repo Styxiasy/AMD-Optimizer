@@ -355,6 +355,12 @@ function renderChrome(data) {
   }
 
   setText('#navGameCount', String((data.games || []).length));
+  // Sidebar footer version: keep it in sync with the backend instead of the
+  // hardcoded string in the HTML, so it can never go stale on an update.
+  const foot = $('#sideFoot');
+  if (foot && data.version) {
+    foot.textContent = `Local tool · no cloud · v${data.version}`;
+  }
   const spark = $('#navTuneSpark');
   if (spark) spark.classList.toggle('on', Boolean(data.tuner && data.tuner.active));
   const safetyDot = $('#navSafetyDot');
@@ -385,7 +391,12 @@ function renderChrome(data) {
   else if (data.guard && data.guard.override) sideText = 'Thermal guard override is active.';
   else if (data.guard && data.guard.state === 'fallback') sideText = 'Factory fallback is locked in.';
   else if (data.sensor && !data.sensor.ok) sideText = 'Sensor readings are unavailable. Tuning is blocked.';
-  setText('#sideGuardText', sideText);
+  // The side text is aria-live: only rewrite it when the message actually
+  // changes, so screen readers are not bombarded by the 1s poll.
+  if (ui.signatures.sideText !== sideText) {
+    ui.signatures.sideText = sideText;
+    setText('#sideGuardText', sideText);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -434,7 +445,7 @@ function renderDashboard(data) {
     if (data.card && data.card.matched) {
       cardBadge.textContent = `${data.card.profile.toUpperCase()} PROFILE`;
     } else {
-      cardBadge.textContent = 'GENERIC SAFE ENVELOP';
+      cardBadge.textContent = 'GENERIC SAFE ENVELOPE';
     }
   }
   setText('#dashGpuName', data.gpu ? data.gpu.name : 'AMD Radeon GPU');
@@ -1705,7 +1716,7 @@ function renderGames(data) {
           <label for="game-profile-${escapeHTML(game.id)}">Tuning profile</label>
           <select id="game-profile-${escapeHTML(game.id)}" data-game-profile="${escapeHTML(game.id)}" ${selectDisabled}>${profileOptionsHTML(profiles, game.profile_id)}</select>
         </div>
-        <button class="btn ${running ? 'btn-ghost' : 'btn-primary'}" type="button" data-action="launch-game" data-id="${escapeHTML(game.id)}" ${launchDisabled ? 'disabled' : ''}>${icon(running ? 'pulse' : 'play')}${launchLabel}</button>
+        <button class="btn ${running ? 'btn-ghost' : 'btn-primary'}" type="button" data-action="launch-game" data-id="${escapeHTML(game.id)}" ${launchDisabled ? 'disabled' : ''} title="${launchDisabled ? (running ? 'Already running from PulseTune' : tunerActive ? 'Wait for auto-tune to finish' : anyRunning ? 'Close the running game first' : !game.exists ? 'Executable not found at this path' : '') : 'Apply the profile and launch'}">${icon(running ? 'pulse' : 'play')}${launchLabel}</button>
       </div>
       ${gamePresetHTML(preset, game.notes)}
     </article>`;
@@ -1910,11 +1921,12 @@ function updateProfileFormPreview(data) {
   const voltage = Number($('#cpVoltage').value) || 0;
   const fan = $('#cpFan').value;
   const safety = data.safety;
+  const boardPower = data.card ? data.card.board_power_w : 180;
 
   setText('#cpClockValue', `+${offset} MHz`);
   setText('#cpClockSub', `Stock ceiling ${num(stock.clock_mhz, 0)} MHz → target ${num(stock.clock_mhz + offset, 0)} MHz. Max allowed offset is +${num(clock.max, 0)} MHz.`);
   setText('#cpPowerValue', `${power >= 0 ? '+' : ''}${power}%`);
-  setText('#cpPowerSub', `Up to about ${num(data.power_cap_w ? data.card.board_power_w * (1 + power / 100) : data.card.board_power_w, 0)} W. Your ceiling is ${num(safety.power_limit_cap_pct, 0)}% (${num(data.card.board_power_w * (1 + safety.power_limit_cap_pct / 100), 0)} W).`);
+  setText('#cpPowerSub', `Up to about ${num(boardPower * (1 + power / 100), 0)} W. Your ceiling is ${num(safety.power_limit_cap_pct, 0)}% (${num(boardPower * (1 + safety.power_limit_cap_pct / 100), 0)} W).`);
   setText('#cpVoltageValue', voltage === 0 ? '0 mV (stock)' : `−${Math.abs(voltage)} mV (undervolt)`);
   const limitsBadge = $('#cpLimitsBadge');
   if (limitsBadge) {
@@ -2040,14 +2052,18 @@ function populateSafetyForm(safety) {
   if (guard) guard.checked = Boolean(safety.thermal_guard);
 }
 
-function readSafetyForm() {
+function readSafetyForm(saved) {
+  const fallback = saved || DEFAULT_SAFETY;
   const output = {};
   SAFETY_FIELDS.forEach(([key, id]) => {
     const el = $(`#${id}`);
-    output[key] = el ? Number(el.value) : DEFAULT_SAFETY[key];
+    const raw = el && el.value !== '' ? Number(el.value) : fallback[key];
+    // An empty or unparsable field keeps the saved value instead of silently
+    // becoming 0, which would skew the live preview.
+    output[key] = Number.isFinite(raw) ? raw : fallback[key];
   });
   const guard = $('#sfGuard');
-  output.thermal_guard = guard ? guard.checked : true;
+  output.thermal_guard = guard ? guard.checked : Boolean(fallback.thermal_guard);
   return output;
 }
 
@@ -2223,7 +2239,7 @@ function renderSafety(data) {
     ui.safetyInitialized = true;
     ui.safetyDirty = false;
   }
-  const previewSafety = readSafetyForm();
+  const previewSafety = readSafetyForm(safety);
   updateSafetyPreview(previewSafety, data);
   const previewBadge = $('#sfPreviewBadge');
   if (previewBadge) {
@@ -2380,7 +2396,7 @@ async function handleDocumentClick(event) {
   if (id === 'safetyResetBtn') {
     populateSafetyForm(DEFAULT_SAFETY);
     ui.safetyDirty = true;
-    updateSafetyPreview(readSafetyForm(), state.data);
+    updateSafetyPreview(readSafetyForm(DEFAULT_SAFETY), state.data);
     toast('Defaults loaded into the form. Press Save safety limits to apply them.', 'info', 4500);
     return;
   }
@@ -2500,7 +2516,7 @@ function wireEvents() {
   if (safetyForm) {
     safetyForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const safety = readSafetyForm();
+      const safety = readSafetyForm((state.data && state.data.safety) || DEFAULT_SAFETY);
       const problem = validateSafetyClient(safety);
       if (problem) {
         toast(problem, 'error', 6000);

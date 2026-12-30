@@ -11,6 +11,7 @@ import time
 import uuid
 from pathlib import Path
 
+from . import VERSION
 from .game_presets import DEFAULT_GAME_PRESET_ID, find_game_preset, game_presets
 from .guard import ThermalGuard, emergency_profile
 from .profiles import (
@@ -64,6 +65,7 @@ class Manager:
         sim_thermal_scale=1.0,
         start_monitor=True,
         provider=None,
+        sim_gpu_name=None,
     ):
         self.lock = threading.RLock()
         if data_dir is None:
@@ -94,7 +96,12 @@ class Manager:
         if provider is not None:
             self.provider, self.fallback_reason = provider, None
         else:
-            self.provider, self.fallback_reason = create_provider(mode, sim_thermal_scale)
+            # Let the simulation backend model a specific card when one is
+            # requested (--sim-gpu / PULSETUNE_SIM_GPU), so demos and tests
+            # reflect any AMD GPU instead of only the RX 6650 XT reference.
+            self.provider, self.fallback_reason = create_provider(
+                mode, sim_thermal_scale, gpu_name=sim_gpu_name
+            )
         self.mode = self.provider.mode
         self.info = self.provider.info()
 
@@ -338,7 +345,6 @@ class Manager:
             self._guard_fallback_locked(sample)
         elif decision.recovered:
             self._guard_recover_locked()
-        _ = now
 
     def _read_sensor_locked(self):
         try:
@@ -505,7 +511,6 @@ class Manager:
                 "Hard thermal limit stayed active. Factory settings are now locked in.",
                 "danger",
             )
-        _ = sample
 
     def _guard_recover_locked(self):
         if not self.guard_override:
@@ -660,7 +665,10 @@ class Manager:
                 "active_profile": active_public,
                 "applied": copy.deepcopy(self.last_applied),
                 "profiles": self._public_profiles_locked(),
-                "history": copy.deepcopy(self.history[-180:]),
+                # History entries are freshly built sample dicts that are never
+                # mutated after append, so a shallow slice is safe and avoids
+                # deep-copying up to 180 readings on every poll.
+                "history": self.history[-180:],
                 "workload": {
                     **workload,
                     "fps_source": (reading or {}).get("fps_source", "none"),
@@ -677,6 +685,7 @@ class Manager:
                 "power_cap_w": estimated_power_cap_w(
                     self.safety, self.card.get("board_power_w")
                 ),
+                "version": VERSION,
                 "server_time": time.time(),
                 "defaults": {
                     "step_seconds": 12,
