@@ -20,7 +20,7 @@ This is a prototype. It is not a finished product.
 - `shaders/upscaler.hlsl` - compute shader for the upscale and sharpen pass.
 - `sim/upscaler_math.py` - Python reference of the kernel math.
 - `sim/benchmark_sim.py` - Python benchmark simulator that runs on Linux.
-- `sim/tests/test_upscaler_math.py` - tests for the math.
+- `tests/test_upscaler_math.py` (repo root) - tests for the math.
 
 ## Build (Windows only)
 

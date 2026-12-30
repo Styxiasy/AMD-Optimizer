@@ -28,10 +28,9 @@ else:
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from engine import VERSION  # noqa: E402  # single source of truth
 from engine.manager import Manager  # noqa: E402
 from engine.server import make_server  # noqa: E402
-
-VERSION = "1.3.0"
 
 
 def build_parser():

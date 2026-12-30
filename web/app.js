@@ -246,7 +246,9 @@ async function pollOnce(force = false) {
   try {
     const res = await fetch('/api/status', { cache: 'no-store' });
     if (!res.ok) throw new Error(`Status request failed (${res.status}).`);
-    const data = await res.json();
+    const payload = await res.json();
+    // /api/status answers {ok, data}; unwrap so state.data holds the payload.
+    const data = payload && payload.ok === false ? null : (payload && 'data' in payload ? payload.data : payload);
     state.data = data;
     ui.lastRefresh = Date.now();
     if (ui.offline) {
@@ -1162,13 +1164,20 @@ function renderTune(data) {
   if (builtin) builtin.disabled = active;
   const loadHint = $('#tuneLoadHint');
   if (loadHint) {
-    loadHint.textContent = builtin && !builtin.checked
-      ? (data.mode === 'live'
+    let hintText;
+    if (builtin && !builtin.checked) {
+      hintText = data.mode === 'live'
         ? 'No browser load: live mode reads FPS from the game through ADLX. With no game running, the tuner uses clock headroom only.'
-        : 'No browser load: the simulation model still supplies a load for the search.')
-      : (data.mode === 'live'
+        : 'No browser load: the simulation model still supplies a load for the search.';
+      if (data.mode === 'live' && !data.active_game) {
+        hintText += ' Without a game or the built-in load there is no FPS evidence: the run relies on temperature alone, so treat the result as a thermal ceiling, not a measured speed.';
+      }
+    } else {
+      hintText = data.mode === 'live'
         ? 'The tuner measures real FPS from the benchmark renderer on this page and real sensors from ADLX.'
-        : 'The simulation model supplies both the load and the readings. On Windows with ADLX, this loads the real GPU.');
+        : 'The simulation model supplies both the load and the readings. On Windows with ADLX, this loads the real GPU.';
+    }
+    loadHint.textContent = hintText;
   }
   const startBtn = $('#tuneStartBtn');
   const cancelBtn = $('#tuneCancelBtn');
@@ -1321,6 +1330,8 @@ async function startAutoTune() {
   const useBuiltin = Boolean($('#tuneBuiltinLoad') && $('#tuneBuiltinLoad').checked);
   try {
     const res = await action('/api/tune/start', { step_seconds: ui.stepSeconds, use_builtin_load: useBuiltin });
+    // Only mark the run as active once the server accepted it; otherwise a
+    // failed start would look like an ended run on the next poll.
     ui.tuneWasActive = true;
     if (res.feed_id) {
       ui.tuneFeedId = res.feed_id;
@@ -1404,7 +1415,9 @@ function renderBench(data) {
     startBtn.disabled = running || Boolean(activeServer && !running);
     if (!running) startBtn.innerHTML = `${icon('play')}Run benchmark`;
   }
-  if (stopBtn) stopBtn.classList.toggle('hidden', !running);
+  // Show Stop for both this tab's run and a run started elsewhere, so a
+  // stale session can always be cancelled from the UI.
+  if (stopBtn) stopBtn.classList.toggle('hidden', !(running || activeServer));
   const badge = $('#benchBadge');
   if (badge) {
     if (running) { badge.textContent = 'RUNNING'; badge.className = 'badge badge-ember'; }
@@ -1543,14 +1556,20 @@ async function startBenchmark() {
 }
 
 async function stopBenchmark() {
-  if (!ui.benchRunning) return;
-  const sessionId = ui.benchSessionId;
+  // Also handle a benchmark that is active in another tab or window.
+  const foreign = !ui.benchRunning
+    && state.data
+    && state.data.benchmark
+    && state.data.benchmark.active;
+  const sessionId = ui.benchSessionId
+    || (state.data && state.data.benchmark ? state.data.benchmark.session_id : null);
+  if (!ui.benchRunning && !sessionId) return;
   abortFeeds();
   try { ui.benchEngine.stop(true); } catch (error) { /* ignore */ }
   resetBenchUiState();
   try {
     await action('/api/benchmark/cancel', { session_id: sessionId });
-    toast('Benchmark stopped.', 'info');
+    toast(foreign ? 'Benchmark stopped (it was running elsewhere).' : 'Benchmark stopped.', 'info');
   } catch (error) {
     toast(error.message, 'error', 5000);
   }
@@ -1692,7 +1711,7 @@ function openGameModal(game = null) {
   const selectedProfile = (game && game.profile_id) || 'power-safe';
   const root = $('#modal-root');
   root.innerHTML = `<div class="modal-backdrop" data-action="close-modal">
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gameModalTitle" onclick="event.stopPropagation()">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="gameModalTitle">
       <div class="modal-head">
         <div><span class="eyebrow">Launcher</span><h3 id="gameModalTitle">${editing ? 'Edit game' : 'Add a game'}</h3><p>Point to the game executable, pick a GPU tuning profile, and choose an RX 6650 XT in-game starting preset.</p></div>
         <button class="icon-btn" type="button" data-action="close-modal" aria-label="Close">${icon('x')}</button>
@@ -1780,6 +1799,27 @@ function openGameModal(game = null) {
   }
   const nameInput = $('#gmName');
   if (nameInput) setTimeout(() => nameInput.focus(), 60);
+
+  // Keyboard access: Escape closes, Tab cycles inside the modal.
+  const modalEl = root.querySelector('.modal');
+  if (modalEl) {
+    modalEl.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab') return;
+      const focusables = modalEl.querySelectorAll(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      );
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    });
+  }
 }
 
 function openGameEditModal(gameId) {
@@ -2379,6 +2419,11 @@ function wireEvents() {
   document.addEventListener('click', handleDocumentClick);
   document.addEventListener('change', handleDocumentChange);
   document.addEventListener('input', handleDocumentInput);
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const root = $('#modal-root');
+    if (root && root.innerHTML.trim()) closeModal();
+  });
 
   const stepOptions = $('#tuneStepOptions');
   if (stepOptions) {

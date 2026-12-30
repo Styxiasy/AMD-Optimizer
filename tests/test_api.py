@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from engine import VERSION as APP_VERSION  # noqa: E402
 from engine.manager import Manager  # noqa: E402
 from engine.server import make_server  # noqa: E402
 
@@ -63,6 +64,10 @@ class ApiTests(unittest.TestCase):
     def status(self):
         code, data = self.request("/api/status")
         self.assertEqual(code, 200)
+        # /api/status answers with the same {ok, data} envelope as the rest
+        # of the API; unwrap it for the assertions below.
+        if isinstance(data, dict) and data.get("ok") and "data" in data:
+            data = data["data"]
         return data
 
     def wait_until(self, predicate, timeout=15.0, interval=0.08):
@@ -376,6 +381,75 @@ class ApiTests(unittest.TestCase):
         saved = json.loads((Path(self.tmp) / "state.json").read_text(encoding="utf-8"))
         self.assertTrue(any(p["id"] == profile_id for p in saved["profiles"]))
         self.assertIsNotNone(saved["auto_result"])
+
+
+    def test_status_and_health_use_api_envelope_and_matching_version(self):
+        code, health = self.request("/api/health")
+        self.assertEqual(code, 200, health)
+        self.assertTrue(health["ok"])
+        self.assertIn("data", health)
+        self.assertEqual(health["data"]["version"], APP_VERSION)
+        code, status = self.request("/api/status")
+        self.assertEqual(code, 200)
+        self.assertTrue(status["ok"])
+        self.assertIn("data", status)
+        self.assertEqual(status["data"]["mode"], "simulation")
+
+    def test_benchmark_session_expires_when_client_leaves(self):
+        # Shorten the grace window so the monitor can expire a stale session
+        # in a test: the browser that started the benchmark is gone, so
+        # nothing would ever call finish.
+        self.manager.benchmark_grace_s = 0.15
+        code, started = self.request("/api/benchmark/start", "POST", {"duration_s": 3})
+        self.assertEqual(code, 200, started)
+        self.assertIsNotNone(self.status()["benchmark"])
+        data = self.wait_until(lambda d: d["benchmark"] is None, timeout=10.0)
+        self.assertIsNone(data["benchmark"])
+        # A fresh benchmark can start now that the stale session is gone.
+        code, started2 = self.request("/api/benchmark/start", "POST", {"duration_s": 3})
+        self.assertEqual(code, 200, started2)
+        code, _ = self.request(
+            "/api/benchmark/cancel", "POST", {"session_id": started2["data"]["session_id"]}
+        )
+        self.assertEqual(code, 200)
+
+    def test_game_exit_restores_the_previous_profile(self):
+        python = sys.executable
+        code, created = self.request(
+            "/api/games",
+            "POST",
+            {"name": "Exit Test", "path": python, "args": "-V", "profile_id": "balanced"},
+        )
+        self.assertEqual(code, 200, created)
+        game = created["data"]
+        # The profile active before the launch is stock at this point.
+        self.assertEqual(self.status()["active_profile_id"], "stock")
+        code, _ = self.request(f"/api/games/{game['id']}/launch", "POST", {})
+        self.assertEqual(code, 200)
+        self.wait_until(lambda d: d["active_profile_id"] == "balanced", timeout=5.0)
+        # When the game exits, the launch transaction completes and the
+        # previous profile is restored.
+        data = self.wait_until(lambda d: d["active_game"] is None, timeout=5.0)
+        self.assertEqual(data["active_profile_id"], "stock")
+
+    def test_delete_requires_json_content_type(self):
+        python = sys.executable
+        code, created = self.request(
+            "/api/games", "POST", {"name": "Delete Ctype", "path": python}
+        )
+        self.assertEqual(code, 200, created)
+        game_id = created["data"]["id"]
+        # DELETE without the JSON content type is rejected, so a random
+        # cross-site form cannot trigger it.
+        req = urllib.request.Request(f"{self.base}/api/games/{game_id}", method="DELETE")
+        try:
+            urllib.request.urlopen(req, timeout=10)
+            self.fail("DELETE without Content-Type should be rejected")
+        except urllib.error.HTTPError as exc:
+            self.assertEqual(exc.code, 400)
+        # With the correct content type the delete still works.
+        code, result = self.request(f"/api/games/{game_id}", "DELETE")
+        self.assertEqual(code, 200, result)
 
 
 if __name__ == "__main__":

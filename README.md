@@ -2,6 +2,8 @@
 
 **Safe auto-tuner, benchmark, and game launcher for the AMD Radeon RX 6650 XT.**
 
+**Version 1.3.0** · Local-only · No cloud · No telemetry
+
 PulseTune is a local web dashboard that benchmarks your RX 6650 XT, searches for the highest safe core clock and power limit under a strict temperature budget, watches thermals with a hard-limit guard, and launches games with the right tuning profile.
 
 It reads real sensors through AMD's official **ADLX** interface on Windows. When ADLX is not available, it runs in a clearly marked **Simulation** mode so the dashboard and logic still work.
@@ -15,11 +17,30 @@ It reads real sensors through AMD's official **ADLX** interface on Windows. When
 ## Highlights
 
 - **Auto-Tune** searches for the best safe profile: baseline, cooling + power, clock steps, then a stability check under load.
-- **Benchmark** with a built-in WebGL2 shader stress test; saves the last 12 runs.
-- **Games** — add any executable, assign a profile and an in-game graphics preset, add notes, scan Steam, launch with the guard running.
+- **Benchmark** with a built-in WebGL2 shader stress test; saves the last 12 runs. Orphaned sessions auto-expire so a closed tab can never block a new run.
+- **Games** — add any executable, assign a profile and an in-game graphics preset, add notes, scan Steam, launch with the guard running. The previous profile is restored when the game exits.
 - **Thermal guard** samples every 0.5 s and resets to stock if a hard limit is hit.
 - **Read-only smoke test** verifies the driver path without changing any setting.
 - **Simulation mode** works on Linux/macOS and on Windows without ADLX.
+- **Hardened, consistent API** — every endpoint answers the same `{"ok": true, "data": ...}` envelope, `DELETE` requires a JSON body, and responses ship a Content-Security-Policy.
+
+## Screenshots
+
+**Dashboard** — live edge/hotspot gauges, frame rate, clock, power, and fan, plus a one-minute trend chart and the active profile.
+
+![Dashboard](docs/dashboard.png)
+
+**Auto-Tune** — pick a test window, start the search, and watch the step-by-step progress and the resulting safe profile.
+
+![Auto-Tune](docs/autotune.png)
+
+**Benchmark** — run the built-in WebGL2 shader stress, read live FPS, and review the latest run and full history.
+
+![Benchmark](docs/benchmark.png)
+
+**Safety** — tune the thermal envelope and fan curve, and watch the thermal guard state.
+
+![Safety](docs/safety.png)
 
 ## Quick start (Windows)
 
@@ -49,13 +70,13 @@ PulseTune.exe --port 3010      use another port
 PulseTune.exe --mode sim       force simulation mode
 ```
 
-- Saved state (profiles, games, benchmark history) goes to `%LOCALAPPDATA%\PulseTune\data\state.json`.
-- To build the exe yourself on Windows, run `packaging\build_windows.bat`. It needs 64-bit Python 3.12 and installs PyInstaller.
+- Saved state (profiles, games, benchmark history) goes to `%LOCALAPPDATA%\\PulseTune\\data\\state.json`.
+- To build the exe yourself on Windows, run `packaging\\build_windows.bat`. It needs 64-bit Python 3.12 and installs PyInstaller.
 - The exe is built and checked (tests, version print, read-only smoke test run) on a Windows runner without an AMD GPU. Live tuning on an RX 6650 XT was not tested there. Run `PulseTune.exe --smoke-test` on your card first.
 
 Run `py app.py --smoke-test` before the first tuning session. It checks the live driver path and prints clear hints. It does not start the dashboard and does not change any setting.
 
-The app is a local server. Keep the console window open while you use it. Press `Ctrl+C` to stop.
+The app is a local server. Keep the console window open while you use it. Press `Ctrl+C` to stop. On shutdown the tuner thread is joined so the factory-reset rollback always completes.
 
 ### Simulation mode
 
@@ -69,7 +90,7 @@ Useful options:
 py app.py --smoke-test          read-only ADLX check, then exit
 py app.py --port 3010
 py app.py --host 0.0.0.0 --no-browser
-py app.py --data-dir D:\PulseTuneData
+py app.py --data-dir D:\\PulseTuneData
 ```
 
 ## Read-only hardware smoke test
@@ -140,6 +161,7 @@ By default the tuner starts a built-in WebGL2 shader load in the browser and use
 - Built-in shader stress test with 15s, 30s, or 60s runs.
 - Measures achieved FPS (not VSync-capped), average FPS, 1% low, average temperature, peak hotspot, average clock, power, and fan speed.
 - Saves the last 12 runs with the active profile name.
+- A benchmark session whose browser client leaves is auto-expired after a grace window, so a closed tab can never block a new benchmark.
 
 In Simulation mode, FPS and sensors come from the model. On Windows with ADLX, the same shader loads the real GPU and sensors come from the driver.
 
@@ -149,6 +171,7 @@ In Simulation mode, FPS and sensors come from the model. On Windows with ADLX, t
 - **Scan Steam** reads local Steam libraries and adds games with a clear main executable. (A few Steam games must be started from Steam itself; PulseTune still applies the profile first if you launch that way.)
 - **Launch** applies the game's profile, starts the process, and keeps the thermal guard running while PulseTune stays open.
 - On launch failure, the previous profile is restored.
+- When the launched game exits, the profile that was active before launch is restored, completing the launch transaction.
 - The Games view also lists RX 6650 XT starting tips for 1080p, 1440p, ray tracing, and stutter control.
 
 PulseTune does **not** edit in-game graphics option files or game settings. The per-game **profile** controls GPU tuning; the preset is a starting point for the game's own menu. Each game card shows the preset settings, tips, and your notes.
@@ -214,14 +237,15 @@ The dashboard and backend use only the Python standard library; `amd-adlx` is op
   requirements.txt        Official ADLX Python wheel on Windows x64
   run.bat                 Windows helper
   packaging/
-    build_windows.bat     One-step build: tests, then dist\PulseTune.exe
+    build_windows.bat     One-step build: tests, then dist\\PulseTune.exe
     run_tests.py          Test runner (skips the non-Windows-only test on Windows)
     pulsetune.ico         App icon
     version_info.txt      Windows version resource
   .github/workflows/
     windows-build.yml     Builds PulseTune.exe on Windows and attaches it to the release
   engine/
-    safety.py             Limits, fan curves, profile clamping
+    __init__.py           Single source of truth for the app version
+    safety.py             Limits, fan curves, profile clamping, shared interpolation
     profiles.py           Built-in and saved profiles
     game_presets.py       RX 6650 XT in-game starting presets
     guard.py              Thermal guard state machine
@@ -238,7 +262,8 @@ The dashboard and backend use only the Python standard library; `amd-adlx` is op
     app.js                State, charts, forms, benchmark wiring
     benchmark.js          WebGL2 GPU load and FPS measurement
   dx12_upscaler/          DirectX 12 upscaler prototype (source + Python reference)
-  tests/                  71 unit, API, and fake-ADLX tests
+  tests/                  75 unit, API, and fake-ADLX tests
+  docs/                   Screenshots and tuning guide
   data/                   state.json is created here at runtime (ignored)
 ```
 
@@ -248,7 +273,7 @@ Run tests:
 python3 -m unittest discover -s tests -v
 ```
 
-On Windows, `py packaging\run_tests.py` runs the same suite and skips the one test that checks the non-Windows ADLX message.
+On Windows, `py packaging\\run_tests.py` runs the same suite and skips the one test that checks the non-Windows ADLX message.
 
 API summary (JSON; mutations answer `{"ok": true, "data": ...}`):
 
@@ -273,7 +298,7 @@ POST   /api/games/<id>/launch
 POST   /api/games/scan/steam
 ```
 
-Data is stored in `data/state.json` (for the single-file exe: `%LOCALAPPDATA%\PulseTune\data\state.json`). Delete that file to reset profiles, games, safety settings, and benchmark history.
+Data is stored in `data/state.json` (for the single-file exe: `%LOCALAPPDATA%\\PulseTune\\data\\state.json`). Delete that file to reset profiles, games, safety settings, and benchmark history.
 
 ## License
 

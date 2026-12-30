@@ -38,6 +38,10 @@ HISTORY_LIMIT = 240
 SAMPLE_INTERVAL = 0.5
 BENCHMARK_HISTORY_LIMIT = 12
 AUTO_PROFILE_KEEP = 3
+# Grace window past a benchmark's planned duration before its session is
+# auto-cancelled because the browser client disappeared. Overridable for
+# tests.
+BENCHMARK_GRACE_S = 30.0
 
 
 class ConflictError(RuntimeError):
@@ -115,6 +119,7 @@ class Manager:
         self._game_procs = {}
         self.active_benchmark = None
         self._fps_feeds = {}
+        self.benchmark_grace_s = BENCHMARK_GRACE_S
 
         self.tuner_stop = None
         self.tuner_thread = None
@@ -274,6 +279,11 @@ class Manager:
         thread = self._monitor_thread
         if thread and thread.is_alive():
             thread.join(timeout=2.0)
+        tuner_thread = self.tuner_thread
+        if tuner_thread and tuner_thread.is_alive():
+            # Wait for the tuner's rollback (factory reset) to finish so the
+            # card is never left on a test profile after the app stops.
+            tuner_thread.join(timeout=10.0)
         with self.lock:
             try:
                 self.provider.close()
@@ -295,6 +305,7 @@ class Manager:
     def _tick_locked(self):
         now = time.time()
         sample = self._read_sensor_locked()
+        self._expire_benchmark_locked(now)
         self._check_game_exit_locked()
         if sample is None:
             return
@@ -371,11 +382,62 @@ class Manager:
             return
         game_id = self.active_game.get("id")
         proc = self._game_procs.get(game_id)
-        if proc is not None and proc.poll() is not None:
-            name = self.active_game.get("name", "Game")
-            self._game_procs.pop(game_id, None)
-            self.active_game = None
-            self._log(f"{name} exited.", "info")
+        if proc is None or proc.poll() is None:
+            return
+        name = self.active_game.get("name", "Game")
+        previous_profile_id = self.active_game.get("previous_profile_id")
+        self._game_procs.pop(game_id, None)
+        self.active_game = None
+        self._log(f"{name} exited.", "info")
+        # Complete the launch transaction: when the launched game exits,
+        # restore the profile that was active before the launch. A guard
+        # override keeps control until temperatures recover.
+        if (
+            previous_profile_id
+            and previous_profile_id != self.active_profile_id
+            and not self.guard_override
+            and not self._tuning_block_reason_locked()
+        ):
+            try:
+                profile = self._find_profile_locked(previous_profile_id)
+                if profile is not None:
+                    self._apply_profile_locked(
+                        profile,
+                        previous_profile_id,
+                        note=f"{name} exited. Restored the previous profile.",
+                        log=False,
+                    )
+                    return
+            except Exception as exc:
+                self._log(
+                    f"Could not restore the previous profile after {name} exited: {exc}. "
+                    "The game profile stays active until you reset to stock.",
+                    "warn",
+                )
+
+    def _expire_benchmark_locked(self, now=None):
+        """Cancel a benchmark whose browser client disappeared.
+
+        The benchmark is driven by the page that started it. If that page is
+        closed or crashes, nothing would ever call finish, and the session
+        would block every future benchmark start. Give the client a grace
+        window past the planned duration, then cancel the session.
+        """
+        bm = self.active_benchmark
+        if bm is None:
+            return
+        now = time.time() if now is None else now
+        grace_s = float(getattr(self, "benchmark_grace_s", BENCHMARK_GRACE_S))
+        if now - bm["started_at"] <= float(bm["duration_s"]) + grace_s:
+            return
+        bid = bm["id"]
+        self.active_benchmark = None
+        self._fps_feeds.pop(bid, None)
+        self._log(
+            f"Benchmark session {bid} was still running after its browser left; "
+            "it was cancelled automatically so a new benchmark can start.",
+            "warn",
+        )
 
     def _guard_degrade_locked(self, sample):
         emergency = emergency_profile()
@@ -925,6 +987,7 @@ class Manager:
                 "pid": proc.pid,
                 "started_at": time.time(),
                 "profile_id": target_id,
+                "previous_profile_id": previous_id,
                 "profile_name": target_profile.get("name") if target_profile else "Safe Stock",
                 "graphics_preset": game.get("graphics_preset") or DEFAULT_GAME_PRESET_ID,
                 "graphics_preset_name": (find_game_preset(game.get("graphics_preset")) or find_game_preset(DEFAULT_GAME_PRESET_ID))["name"],
