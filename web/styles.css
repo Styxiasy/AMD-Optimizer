@@ -11,7 +11,9 @@
   --line-strong: rgba(148, 170, 200, 0.26);
   --text: #eef3fa;
   --muted: #8b9bb1;
-  --dim: #5e6f87;
+  /* Lightened from #5e6f87 so small hint/label text clears WCAG AA (4.5:1)
+     against the card and panel backgrounds. */
+  --dim: #76879f;
   --ember: #ff5a1f;
   --ember-2: #ff8a3d;
   --amber: #ffb02e;
@@ -668,7 +670,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--ember-2); outline-o
   .span-5, .span-7 { grid-column: span 12; }
   .tune-setup { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 24px; align-items: start; }
   .tune-setup > .card-head, .tune-setup > h2, .tune-setup > p { grid-column: 1 / -1; }
-  .tune-setup > .check-list { grid-column: 2; grid-row: 4 / span 3; margin-top: 2px; }
+  .tune-setup > .check-list { grid-column: 2; align-self: start; margin-top: 2px; }
   .tune-setup > .field { grid-column: 1; }
   .tune-setup > .check-row, .tune-setup > .estimate-box, .tune-setup > .tune-actions { grid-column: 1; }
 }

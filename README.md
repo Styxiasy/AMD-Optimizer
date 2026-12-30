@@ -87,13 +87,20 @@ On Linux/macOS, or on Windows without `amd-adlx`, PulseTune shows a yellow **SIM
 
 Force it with `py app.py --mode sim`. Demand live ADLX only with `py app.py --mode live` (it prints a fallback reason if ADLX cannot start).
 
+The model can simulate any AMD Radeon card so demos and tests reflect a real card's power class, VRAM, and thermal envelope. Point it at one with `--sim-gpu` (or set `PULSETUNE_SIM_GPU`); otherwise it falls back to the RX 6650 XT reference card:
+
+```text
+py app.py --mode sim --sim-gpu "AMD Radeon RX 7900 XTX"
+```
+
 Useful options:
 
 ```text
 py app.py --smoke-test          read-only ADLX check, then exit
 py app.py --port 3010
 py app.py --host 0.0.0.0 --no-browser
-py app.py --data-dir D:\\PulseTuneData
+py app.py --data-dir D:\PulseTuneData
+py app.py --mode sim --sim-gpu "AMD Radeon RX 7900 XTX"
 ```
 
 ## Read-only hardware smoke test
@@ -276,7 +283,7 @@ The dashboard and backend use only the Python standard library; `amd-adlx` is op
     app.js                State, charts, forms, benchmark wiring
     benchmark.js          WebGL2 GPU load and FPS measurement
   dx12_upscaler/          DirectX 12 upscaler prototype (source + Python reference)
-  tests/                  92 unit, API, and fake-ADLX tests
+  tests/                  99 unit, API, and fake-ADLX tests
   docs/                   Screenshots and tuning guide
   data/                   state.json is created here at runtime (ignored)
 ```

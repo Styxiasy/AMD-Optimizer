@@ -35,7 +35,7 @@ from engine.server import make_server  # noqa: E402
 
 def build_parser():
     parser = argparse.ArgumentParser(
-        description="PulseTune: RX 6650 XT game launcher, benchmark, and safe auto-tuner."
+        description="PulseTune: AMD Radeon game launcher, benchmark, and safe auto-tuner."
     )
     parser.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1).")
     parser.add_argument("--port", type=int, default=3000, help="Port (default: 3000).")
@@ -49,6 +49,15 @@ def build_parser():
         "--data-dir",
         default=os.environ.get("PULSETUNE_DATA_DIR"),
         help="Folder for state.json (default: ./data next to app.py).",
+    )
+    parser.add_argument(
+        "--sim-gpu",
+        default=os.environ.get("PULSETUNE_SIM_GPU"),
+        help=(
+            "Name of the AMD Radeon GPU the simulation backend should model, e.g. "
+            "'AMD Radeon RX 7900 XTX' (default: the RX 6650 XT reference card). "
+            "Only used when the ADLX runtime is unavailable."
+        ),
     )
     parser.add_argument("--no-browser", action="store_true", help="Do not open a browser window.")
     parser.add_argument(
@@ -101,7 +110,7 @@ def main(argv=None):
         # Single-file exe: keep state.json outside the temporary unpack folder.
         base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
         data_dir = str(Path(base) / "PulseTune" / "data")
-    manager = Manager(mode=args.mode, data_dir=data_dir)
+    manager = Manager(mode=args.mode, data_dir=data_dir, sim_gpu_name=args.sim_gpu)
     try:
         server = make_server(args.host, args.port, manager, ROOT / "web")
     except OSError as exc:
@@ -113,7 +122,7 @@ def main(argv=None):
     display_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
     url = f"http://{display_host}:{args.port}/"
     print("")
-    print(f"  PulseTune {VERSION}  |  RX 6650 XT Game Launcher and Safe Auto-Tuner")
+    print(f"  PulseTune {VERSION}  |  AMD Radeon Game Launcher and Safe Auto-Tuner")
     mode_text = "LIVE AMD ADLX" if manager.mode == "live" else "SIMULATION (no AMD ADLX runtime)"
     print(f"  Backend: {mode_text}")
     if manager.fallback_reason:
