@@ -2,7 +2,7 @@
 
 **Safe auto-tuner, benchmark, and game launcher for AMD Radeon GPUs.**
 
-**Version 1.3.3** · Local-only · No cloud · No telemetry
+**Version 1.4.0** · Local-only · No cloud · No telemetry
 
 PulseTune is a local standalone desktop app that benchmarks your AMD Radeon GPU, searches for the highest safe core clock and power limit under a strict temperature budget, watches thermals with a hard-limit guard, and launches games with the right tuning profile. It opens as a native Qt window (not a browser webview); a web dashboard is also available with `--web`.
 
@@ -64,7 +64,7 @@ Or double-click `run.bat`. It installs `amd-adlx` if missing, then opens the nat
 
 ### Windows app (single .exe, no Python install needed)
 
-Download `PulseTune.exe` from the [v1.3.3 release](https://github.com/Styxiasy/AMD-Optimizer/releases/tag/v1.3.3) and double-click it. The exe is built on a Windows runner by the [Build Windows app](.github/workflows/windows-build.yml) workflow. It bundles Python 3.12, the native Qt desktop UI, the web dashboard, and the official `amd-adlx` wheel.
+Download `PulseTune.exe` from the [v1.4.0 release](https://github.com/Styxiasy/AMD-Optimizer/releases/tag/v1.4.0) and double-click it. The exe is built on a Windows runner by the [Build Windows app](.github/workflows/windows-build.yml) workflow. It bundles Python 3.12, the native Qt desktop UI, the web dashboard, and the official `amd-adlx` wheel.
 
 ```text
 PulseTune.exe                  start the native desktop window
