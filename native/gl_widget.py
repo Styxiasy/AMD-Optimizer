@@ -284,10 +284,18 @@ class BenchmarkGLWidget(QOpenGLWidget):
         f.glBindVertexArray(self._vao)
         f.glDrawArrays(f.GL_TRIANGLES, 0, 3)
         f.glBindVertexArray(0)
-        # Flush (not finish) so the GPU keeps processing without freezing the
-        # GUI thread. The heavy shader makes the GPU the bottleneck, so the
-        # driver throttles submission to match real GPU throughput.
-        f.glFlush()
+        # Finish (not flush) so this frame's GPU work is fully complete
+        # before we count it and before Qt swaps it to the screen. This is
+        # required for an accurate stress test:
+        #   - the frame counter must reflect frames the GPU actually
+        #     rendered, not just submissions (flush would let the 1 ms timer
+        #     race ahead and report a bogus ~1600 fps),
+        #   - the swap must present a complete frame, not a partially
+        #     rendered one (flush races the next clear/draw and shows black).
+        # The GUI thread is intentionally busy for the duration of each
+        # heavy shader frame — that is the point of a GPU stress test, and
+        # it naturally paces the event loop to real GPU throughput.
+        f.glFinish()
         self._frames += 1
 
     def resizeGL(self, w, h):
