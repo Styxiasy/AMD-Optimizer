@@ -3,4 +3,11 @@
 # simulation mode. The dashboard and server use only the Python standard library.
 amd-adlx>=1.0.4; sys_platform == "win32" and platform_machine == "AMD64" and python_version >= "3.12"
 # Native desktop UI (standalone Qt window instead of a browser webview).
-PySide6>=6.5,<7; sys_platform == "win32"
+# Use PySide6_Essentials (not the full PySide6 meta-package): the app only
+# uses QtCore/QtWidgets/QtGui/QtOpenGL, all shipped by Essentials. The full
+# PySide6 meta-package also drags in PySide6_WebEngine (~100 MB+), PySide6_Pdf,
+# and PySide6_Addons, none of which are used — they bloat the exe for no
+# reason. Both packages install into the same "PySide6" namespace, so the
+# imports in the code are unchanged and collect_all("PySide6") in the
+# PyInstaller spec still bundles the correct Qt stack.
+PySide6_Essentials>=6.5,<7; sys_platform == "win32"
