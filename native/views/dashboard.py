@@ -1,9 +1,7 @@
 """Dashboard view: GPU status, live sensors, and history."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -126,7 +124,16 @@ class DashboardView(QWidget):
 
         guard = status.get("guard") or {}
         state = guard.get("state", "—")
-        color = COLORS["green"] if state == "active" else (COLORS["amber"] if state == "paused" else COLORS["dim"])
+        # Guard states: ok (healthy/active), watch/degraded/fallback (warning),
+        # paused (tune suspended), disabled (guard off).
+        if state == "ok":
+            color = COLORS["green"]
+        elif state in ("watch", "degraded", "fallback"):
+            color = COLORS["amber"]
+        elif state == "paused":
+            color = COLORS["blue"]
+        else:
+            color = COLORS["dim"]
         self._guard_label.setText("Guard: " + state)
         self._guard_label.setStyleSheet("color: " + color + ";")
 
@@ -177,7 +184,7 @@ class HistoryChart(QWidget):
         self.update()
 
     def paintEvent(self, event):
-        from PySide6.QtGui import QPainter, QPen, QColor, QLinearGradient
+        from PySide6.QtGui import QPainter, QPen, QColor
 
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)

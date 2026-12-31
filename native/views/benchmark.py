@@ -1,10 +1,8 @@
 """Benchmark view: DX12-class GPU stress test with GL widget and results."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QComboBox,
-    QFormLayout,
     QFrame,
     QHBoxLayout,
     QLabel,

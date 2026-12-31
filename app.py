@@ -14,7 +14,6 @@ import argparse
 import os
 import sys
 import threading
-import time
 import webbrowser
 from pathlib import Path
 
@@ -132,16 +131,16 @@ def main(argv=None):
                 print(f"  ADLX fallback: {manager.fallback_reason}")
             if manager.tuning_blocked_reason:
                 print(f"  Tuning blocked: {manager.tuning_blocked_reason}")
-                print(f"  GPU: {manager.info['name']}")
-                print(f"  Before tuning, run:  {APP_CMD} --smoke-test  (read-only hardware check)")
-                print("  Opening the native desktop window…")
-                print("")
-                try:
-                    return run_native(manager)
-                except Exception as exc:
-                    print(f"\nNative UI could not start ({exc}). Falling back to the web dashboard.", file=sys.stderr)
-                    manager.stop()
-                    manager = Manager(mode=args.mode, data_dir=data_dir, sim_gpu_name=args.sim_gpu)
+            print(f"  GPU: {manager.info['name']}")
+            print(f"  Before tuning, run:  {APP_CMD} --smoke-test  (read-only hardware check)")
+            print("  Opening the native desktop window…")
+            print("")
+            try:
+                return run_native(manager)
+            except Exception as exc:
+                print(f"\nNative UI could not start ({exc}). Falling back to the web dashboard.", file=sys.stderr)
+                manager.stop()
+                manager = Manager(mode=args.mode, data_dir=data_dir, sim_gpu_name=args.sim_gpu)
         except Exception as exc:
             print(f"\nNative UI could not start ({exc}). Falling back to the web dashboard.", file=sys.stderr)
 

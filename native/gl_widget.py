@@ -214,11 +214,11 @@ class BenchmarkGLWidget(QOpenGLWidget):
         self._duration = 0.0
         self._started_at = 0.0
         self._elapsed = 0.0
+        self._warmup_end = 0.0
         self._frames = 0
         self._frames_at_sample = 0
         self._last_sample_at = 0.0
         self._samples: list[float] = []
-        self._last_paint_ms = 0.0
         self._timer = QTimer(self)
         self._timer.setTimerType(1)  # coarse-ish but we drive via paintGL
         self._timer.timeout.connect(self._on_timer)
@@ -284,8 +284,10 @@ class BenchmarkGLWidget(QOpenGLWidget):
         f.glBindVertexArray(self._vao)
         f.glDrawArrays(f.GL_TRIANGLES, 0, 3)
         f.glBindVertexArray(0)
-        # Force the draw to complete so the frame count reflects real throughput.
-        f.glFinish()
+        # Flush (not finish) so the GPU keeps processing without freezing the
+        # GUI thread. The heavy shader makes the GPU the bottleneck, so the
+        # driver throttles submission to match real GPU throughput.
+        f.glFlush()
         self._frames += 1
 
     def resizeGL(self, w, h):

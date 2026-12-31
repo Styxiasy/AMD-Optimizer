@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..theme import COLORS
 
 
 def _card(title: str) -> tuple[QFrame, QVBoxLayout]:
@@ -45,6 +44,7 @@ class GamesView(QWidget):
         super().__init__(parent)
         self.manager = manager
         self._game_ids: dict[str, dict] = {}
+        self._last_game_sig = None
         self._build()
 
     def _build(self):
@@ -159,9 +159,7 @@ class GamesView(QWidget):
         game = self._selected_game()
         if not game:
             return
-        presets = [p["id"] for p in self.manager.status().get("game_presets", [])]
-        preset = self._preset_combo.currentData() or presets[0] if presets else None
-        profiles = self.manager.status().get("profiles", [])
+        preset = self._preset_combo.currentData()
         profile_id = self._profile_combo.currentData() or "stock"
         try:
             self.manager.update_game(
@@ -220,25 +218,36 @@ class GamesView(QWidget):
 
     # -------------------------------------------------------------- refresh
     def refresh(self, status: dict):
-        self._status = getattr(self, "_status", None)
+        # Preserve the current selection across polls by only rebuilding the
+        # list when the game set actually changes.
+        games = status.get("games", [])
+        sig = tuple((g.get("id"), g.get("name"), g.get("active")) for g in games)
+        if sig != self._last_game_sig:
+            self._last_game_sig = sig
+            current_id = None
+            if self._list.currentItem():
+                current_id = self._game_ids.get(self._list.currentItem().data(0), {}).get("id")
+            self._list.clear()
+            self._game_ids = {}
+            for g in games:
+                item = QListWidgetItem(g.get("name", "—"))
+                if g.get("active"):
+                    item.setText(g.get("name", "—") + "  ●")
+                self._list.addItem(item)
+                self._game_ids[g.get("id")] = g
+            if current_id:
+                idx = next((i for i, g in enumerate(games) if g.get("id") == current_id), 0)
+                self._list.setCurrentRow(idx)
+            elif self._list.count():
+                self._list.setCurrentRow(0)
+            self._on_select(self._list.currentItem(), None)
+
         presets = status.get("game_presets", [])
         if self._preset_combo.count() != len(presets):
             self._preset_combo.clear()
             for p in presets:
                 self._preset_combo.addItem(p.get("name", p.get("id")), p.get("id"))
         self._update_preset_summary()
-
-        games = status.get("games", [])
-        self._list.clear()
-        self._game_ids = {}
-        for g in games:
-            item = QListWidgetItem(g.get("name", "—"))
-            if g.get("active"):
-                item.setText(g.get("name", "—") + "  ●")
-            self._list.addItem(item)
-            self._game_ids[g.get("id")] = g
-        if self._list.count():
-            self._list.setCurrentRow(0)
 
 
 class GameDialog(QDialog):

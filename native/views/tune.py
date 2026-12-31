@@ -41,6 +41,7 @@ class TuneView(QWidget):
     def __init__(self, manager, parent=None):
         super().__init__(parent)
         self.manager = manager
+        self._logged_events = 0
         self._build()
 
     def _build(self):
@@ -159,9 +160,12 @@ class TuneView(QWidget):
         if elapsed is not None:
             self._elapsed_label.setText(f"Elapsed: {elapsed:.1f} s")
 
-        # Log from events.
-        for ev in status.get("events", [])[-8:]:
-            self._log.appendPlainText(f"[{ev.get('ts', 0):.0f}] {ev.get('message', '')}")
+        # Log only new events (avoid re-adding the same tail every poll).
+        events = status.get("events", [])
+        if len(events) > self._logged_events:
+            for ev in events[self._logged_events:]:
+                self._log.appendPlainText(f"[{ev.get('ts', 0):.0f}] {ev.get('message', '')}")
+        self._logged_events = len(events)
 
         # Result.
         auto = status.get("auto_result")
@@ -169,12 +173,21 @@ class TuneView(QWidget):
             parts = []
             if auto.get("status"):
                 parts.append("Status: " + str(auto.get("status")))
-            if auto.get("avg_fps"):
-                parts.append(f"Avg FPS: {auto.get('avg_fps')}")
-            if auto.get("profile_name"):
-                parts.append("Profile: " + str(auto.get("profile_name")))
-            if auto.get("notes"):
-                parts.append(str(auto.get("notes")))
+            # avg FPS lives on the best trial (or the profile stats).
+            avg_fps = None
+            best = auto.get("best") or {}
+            if best.get("avg_fps") is not None:
+                avg_fps = best.get("avg_fps")
+            elif auto.get("profile") and auto["profile"].get("stats"):
+                avg_fps = auto["profile"]["stats"].get("avg_fps")
+            if avg_fps is not None:
+                parts.append(f"Avg FPS: {avg_fps}")
+            # Profile name lives on the profile dict.
+            profile = auto.get("profile") or {}
+            if profile.get("name"):
+                parts.append("Profile: " + str(profile.get("name")))
+            if auto.get("message"):
+                parts.append(str(auto.get("message")))
             self._result_label.setText("\n".join(parts) if parts else str(auto))
 
     def on_show(self):
