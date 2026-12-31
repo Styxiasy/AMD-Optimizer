@@ -4,7 +4,7 @@
 
 **Version 1.3.3** · Local-only · No cloud · No telemetry
 
-PulseTune is a local web dashboard that benchmarks your AMD Radeon GPU, searches for the highest safe core clock and power limit under a strict temperature budget, watches thermals with a hard-limit guard, and launches games with the right tuning profile.
+PulseTune is a local standalone desktop app that benchmarks your AMD Radeon GPU, searches for the highest safe core clock and power limit under a strict temperature budget, watches thermals with a hard-limit guard, and launches games with the right tuning profile. It opens as a native Qt window (not a browser webview); a web dashboard is also available with `--web`.
 
 It reads real sensors through AMD's official **ADLX** interface on Windows. When ADLX is not available, it runs in a clearly marked **Simulation** mode so the dashboard and logic still work.
 
@@ -60,16 +60,16 @@ py app.py --smoke-test
 py app.py
 ```
 
-Or double-click `run.bat`. It installs `amd-adlx` if missing, then opens `http://127.0.0.1:3000/`.
+Or double-click `run.bat`. It installs `amd-adlx` if missing, then opens the native desktop window. Use `py app.py --web` for the browser dashboard instead.
 
 ### Windows app (single .exe, no Python install needed)
 
-Download `PulseTune.exe` from the [v1.3.3 release](https://github.com/Styxiasy/AMD-Optimizer/releases/tag/v1.3.3) and double-click it. The exe is built on a Windows runner by the [Build Windows app](.github/workflows/windows-build.yml) workflow. It bundles Python 3.12, the web dashboard, and the official `amd-adlx` wheel.
+Download `PulseTune.exe` from the [v1.3.3 release](https://github.com/Styxiasy/AMD-Optimizer/releases/tag/v1.3.3) and double-click it. The exe is built on a Windows runner by the [Build Windows app](.github/workflows/windows-build.yml) workflow. It bundles Python 3.12, the native Qt desktop UI, the web dashboard, and the official `amd-adlx` wheel.
 
 ```text
-PulseTune.exe                  start the app and open the browser
+PulseTune.exe                  start the native desktop window
+PulseTune.exe --web            start the web dashboard in a browser instead
 PulseTune.exe --smoke-test     read-only ADLX check, then exit
-PulseTune.exe --port 3010      use another port
 PulseTune.exe --mode sim       force simulation mode
 ```
 
@@ -79,7 +79,7 @@ PulseTune.exe --mode sim       force simulation mode
 
 Run `py app.py --smoke-test` before the first tuning session. It checks the live driver path and prints clear hints. It does not start the dashboard and does not change any setting.
 
-The app is a local server. Keep the console window open while you use it. Press `Ctrl+C` to stop. On shutdown the tuner thread is joined so the factory-reset rollback always completes.
+In `--web` mode the app runs a local server. Keep the console window open while you use it and press `Ctrl+C` to stop. In native mode the window closes to quit; on shutdown the tuner thread is joined so the factory-reset rollback always completes.
 
 ### Simulation mode
 
@@ -97,6 +97,7 @@ Useful options:
 
 ```text
 py app.py --smoke-test          read-only ADLX check, then exit
+py app.py --web                 use the browser dashboard instead of the native window
 py app.py --port 3010
 py app.py --host 0.0.0.0 --no-browser
 py app.py --data-dir D:\PulseTuneData

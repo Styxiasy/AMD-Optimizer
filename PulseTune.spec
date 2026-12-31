@@ -9,7 +9,7 @@ VERSION_FILE = ROOT / "packaging" / "version_info.txt"
 
 datas = [(str(ROOT / "web"), "web")]
 binaries = []
-hiddenimports = []
+hiddenimports = ["native"]
 
 # Bundle the official AMD ADLX wheel when it is installed in the build Python.
 try:
@@ -19,6 +19,17 @@ try:
     datas += adlx_datas
     binaries += adlx_binaries
     hiddenimports += adlx_hiddenimports
+except Exception:
+    pass
+
+# Bundle the PySide6 native desktop UI. PyInstaller ships hooks for PySide6
+# (Qt plugins, translations, Qt libraries) via collect_all so the standalone
+# exe contains the full Qt stack and does not need Qt installed on the target.
+try:
+    pyside_datas, pyside_binaries, pyside_hiddenimports = collect_all("PySide6")
+    datas += pyside_datas
+    binaries += pyside_binaries
+    hiddenimports += pyside_hiddenimports
 except Exception:
     pass
 

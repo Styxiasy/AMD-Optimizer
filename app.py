@@ -61,6 +61,11 @@ def build_parser():
     )
     parser.add_argument("--no-browser", action="store_true", help="Do not open a browser window.")
     parser.add_argument(
+        "--web",
+        action="store_true",
+        help="Run the web dashboard in a browser instead of the native desktop window.",
+    )
+    parser.add_argument(
         "--smoke-test",
         action="store_true",
         help="Run the read-only ADLX hardware check, print diagnostics, and exit. No settings are changed.",
@@ -111,6 +116,35 @@ def main(argv=None):
         base = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
         data_dir = str(Path(base) / "PulseTune" / "data")
     manager = Manager(mode=args.mode, data_dir=data_dir, sim_gpu_name=args.sim_gpu)
+
+    # The native desktop window is the primary interface. It talks to the
+    # Manager directly with no HTTP/browser in the loop. The web dashboard is
+    # kept as an opt-in fallback for headless or remote use (--web).
+    if not args.web:
+        try:
+            from native.app import run_native
+
+            print("")
+            print(f"  PulseTune {VERSION}  |  AMD Radeon Game Launcher and Safe Auto-Tuner")
+            mode_text = "LIVE AMD ADLX" if manager.mode == "live" else "SIMULATION (no AMD ADLX runtime)"
+            print(f"  Backend: {mode_text}")
+            if manager.fallback_reason:
+                print(f"  ADLX fallback: {manager.fallback_reason}")
+            if manager.tuning_blocked_reason:
+                print(f"  Tuning blocked: {manager.tuning_blocked_reason}")
+                print(f"  GPU: {manager.info['name']}")
+                print(f"  Before tuning, run:  {APP_CMD} --smoke-test  (read-only hardware check)")
+                print("  Opening the native desktop window…")
+                print("")
+                try:
+                    return run_native(manager)
+                except Exception as exc:
+                    print(f"\nNative UI could not start ({exc}). Falling back to the web dashboard.", file=sys.stderr)
+                    manager.stop()
+                    manager = Manager(mode=args.mode, data_dir=data_dir, sim_gpu_name=args.sim_gpu)
+        except Exception as exc:
+            print(f"\nNative UI could not start ({exc}). Falling back to the web dashboard.", file=sys.stderr)
+
     try:
         server = make_server(args.host, args.port, manager, ROOT / "web")
     except OSError as exc:

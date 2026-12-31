@@ -2,3 +2,5 @@
 # ADLX Python wheel. Without it, PulseTune still starts in clearly marked
 # simulation mode. The dashboard and server use only the Python standard library.
 amd-adlx>=1.0.4; sys_platform == "win32" and platform_machine == "AMD64" and python_version >= "3.12"
+# Native desktop UI (standalone Qt window instead of a browser webview).
+PySide6>=6.5,<7; sys_platform == "win32"
