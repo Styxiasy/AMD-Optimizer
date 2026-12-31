@@ -14,6 +14,17 @@ It reads real sensors through AMD's official **ADLX** interface on Windows. When
 
 ---
 
+## What's new in v1.4.1
+
+A deep audit of the native desktop UI across every scenario, fixing ten bugs:
+
+- **The native window now always opens.** Previously it only launched when auto-tuning was blocked; now it opens every time (the web dashboard stays as a fallback).
+- **Crash fixes** — a missing color key that broke the dashboard chart, and a wrong version attribute that prevented the window from opening.
+- **Smoother benchmarks** — the GL widget no longer freezes the UI thread each frame, so measured FPS reflects real GPU throughput.
+- **Correct results** — the auto-tune result panel now shows the status, FPS, profile, and message (it read fields the backend never emitted before).
+- **Better UX** — the games and profiles lists keep your selection, the tune log only shows new events, and the safety fields no longer overwrite what you type.
+- **Smaller exe** — switched from the full `PySide6` meta-package to `PySide6_Essentials`. The app uses only QtCore/QtWidgets/QtGui/QtOpenGL, so the unused WebEngine/Pdf/Addons packages (which added ~160 MB) are gone. The exe is now about **90 MB** instead of ~253 MB.
+
 ## Highlights
 
 - **Auto-Tune** searches for the best safe profile: baseline, cooling + power, clock steps, then a stability check under load.
@@ -44,7 +55,7 @@ Or double-click `run.bat`. It installs `amd-adlx` if missing, then opens the nat
 
 ### Windows app (single .exe, no Python install needed)
 
-Download `PulseTune.exe` from the [v1.4.1 release](https://github.com/Styxiasy/AMD-Optimizer/releases/tag/v1.4.1) and double-click it. The exe is built on a Windows runner by the [Build Windows app](.github/workflows/windows-build.yml) workflow. It bundles Python 3.12, the native Qt desktop UI, the web dashboard, and the official `amd-adlx` wheel.
+Download `PulseTune.exe` from the [v1.4.1 release](https://github.com/Styxiasy/AMD-Optimizer/releases/tag/v1.4.1) and double-click it. The exe is built on a Windows runner by the [Build Windows app](.github/workflows/windows-build.yml) workflow. It bundles Python 3.12, the native Qt desktop UI, the web dashboard, and the official `amd-adlx` wheel. The standalone exe is about **90 MB** — only the Qt modules the app uses are bundled (via `PySide6_Essentials`), not the full `PySide6` meta-package.
 
 ```text
 PulseTune.exe                  start the native desktop window
@@ -233,7 +244,7 @@ The dashboard and backend use only the Python standard library; `amd-adlx` is op
 .
   app.py                  Entry point (HTTP server + browser open)
   PulseTune.spec          PyInstaller build file for the Windows exe
-  requirements.txt        Official ADLX Python wheel on Windows x64
+  requirements.txt        ADLX wheel + PySide6_Essentials (Qt) on Windows x64
   run.bat                 Windows helper
   packaging/
     build_windows.bat     One-step build: tests, then dist\\PulseTune.exe
@@ -263,7 +274,7 @@ The dashboard and backend use only the Python standard library; `amd-adlx` is op
     benchmark.js          WebGL2 GPU load and FPS measurement
   dx12_upscaler/          DirectX 12 upscaler prototype (source + Python reference)
   tests/                  99 unit, API, and fake-ADLX tests
-  docs/                   Screenshots and tuning guide
+  docs/                   Tuning guide
   data/                   state.json is created here at runtime (ignored)
 ```
 
