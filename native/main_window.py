@@ -7,7 +7,6 @@ the active view from the in-process ``Manager`` on a timer.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QAction, QIcon
 from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
@@ -17,7 +16,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .theme import COLORS
+from engine import VERSION as APP_VERSION
+
 from .views.dashboard import DashboardView
 from .views.tune import TuneView
 from .views.benchmark import BenchmarkView
@@ -125,7 +125,7 @@ class MainWindow(QMainWindow):
         mode.setStyleSheet("font-size: 11px; padding-top: 12px; border-top: 1px solid rgba(148,170,200,0.13);")
         self._mode_label = mode
         layout.addWidget(mode)
-        ver = QLabel("v" + self.manager.VERSION)
+        ver = QLabel("v" + APP_VERSION)
         ver.setObjectName("dim")
         ver.setStyleSheet("font-size: 11px;")
         layout.addWidget(ver)

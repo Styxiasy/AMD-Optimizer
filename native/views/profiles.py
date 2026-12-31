@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..theme import COLORS
 
 
 def _card(title: str) -> tuple[QFrame, QVBoxLayout]:
@@ -45,6 +44,7 @@ class ProfilesView(QWidget):
         super().__init__(parent)
         self.manager = manager
         self._profile_ids: dict[str, dict] = {}
+        self._last_profile_sig = None
         self._build()
 
     def _build(self):
@@ -146,19 +146,28 @@ class ProfilesView(QWidget):
 
     # -------------------------------------------------------------- refresh
     def refresh(self, status: dict):
-        active_id = status.get("active_profile_id")
         profiles = status.get("profiles", [])
-        self._list.clear()
-        self._profile_ids = {}
-        for p in profiles:
-            label = p.get("name", p.get("id", "—"))
-            if p.get("id") == active_id:
-                label += "  ●"
-            item = QListWidgetItem(label)
-            self._list.addItem(item)
-            self._profile_ids[p.get("id")] = p
-        if self._list.count():
-            self._list.setCurrentRow(0)
+        sig = tuple((p.get("id"), p.get("name")) for p in profiles)
+        if sig != self._last_profile_sig:
+            self._last_profile_sig = sig
+            current_id = None
+            if self._list.currentItem():
+                current_id = self._profile_ids.get(self._list.currentItem().data(0), {}).get("id")
+            self._list.clear()
+            self._profile_ids = {}
+            for p in profiles:
+                label = p.get("name", p.get("id", "—"))
+                if p.get("id") == status.get("active_profile_id"):
+                    label += "  ●"
+                item = QListWidgetItem(label)
+                self._list.addItem(item)
+                self._profile_ids[p.get("id")] = p
+            if current_id:
+                idx = next((i for i, p in enumerate(profiles) if p.get("id") == current_id), 0)
+                self._list.setCurrentRow(idx)
+            elif self._list.count():
+                self._list.setCurrentRow(0)
+            self._on_select(self._list.currentItem(), None)
 
 
 class ProfileDialog(QDialog):
