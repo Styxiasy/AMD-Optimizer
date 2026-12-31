@@ -10,8 +10,6 @@ It reads real sensors through AMD's official **ADLX** interface on Windows. When
 
 **Supports every AMD Radeon GPU.** PulseTune detects the installed card and applies a per-card safe envelope from its built-in card registry (RX 6000, 7000, and 9000 series across RDNA 2/3/4). Cards outside the registry fall back to a conservative generic envelope, so any AMD GPU can be tuned safely. The live backend always clamps to the driver-reported ranges, so no setting can exceed what the hardware and driver allow.
 
-![PulseTune dashboard in simulation mode](docs/dashboard.png)
-
 > **Safety first.** Overclocking and tuning are at your own risk. PulseTune applies live settings only (no BIOS flash), never raises voltage above stock, never changes VRAM clocks, and rolls back on a hard thermal limit. The live ADLX path was written against AMD's official `amd-adlx` API and tested with a fake ADLX module. It was not run on Windows AMD hardware while this project was built. Run the read-only smoke test first: `py app.py --smoke-test`.
 
 ---
@@ -26,24 +24,6 @@ It reads real sensors through AMD's official **ADLX** interface on Windows. When
 - **Read-only smoke test** verifies the driver path without changing any setting.
 - **Simulation mode** works on Linux/macOS and on Windows without ADLX.
 - **Hardened, consistent API** — every endpoint answers the same `{"ok": true, "data": ...}` envelope, `DELETE` requires a JSON body, and responses ship a Content-Security-Policy.
-
-## Screenshots
-
-**Dashboard** — live edge/hotspot gauges, frame rate, clock, power, and fan, plus a one-minute trend chart and the active profile.
-
-![Dashboard](docs/dashboard.png)
-
-**Auto-Tune** — pick a test window, start the search, and watch the step-by-step progress and the resulting safe profile.
-
-![Auto-Tune](docs/autotune.png)
-
-**Benchmark** — run the built-in WebGL2 shader stress, read live FPS, and review the latest run and full history.
-
-![Benchmark](docs/benchmark.png)
-
-**Safety** — tune the thermal envelope and fan curve, and watch the thermal guard state.
-
-![Safety](docs/safety.png)
 
 ## Quick start (Windows)
 
@@ -124,8 +104,6 @@ It checks:
 It never calls `ResetToFactory`, `SetGPUMaxFrequency`, `SetGPUVoltage`, `SetPowerLimit`, `SetFanTuningStates`, `SetTemperature`, or `SetFanSpeed`. It uses only `Initialize`/`Terminate` and read-only `Get*`/`Is*` calls.
 
 Exit code `0` for PASS or WARN, `1` for FAIL. The Safety page shows the same report. In Simulation mode the report is marked SIMULATED and no hardware is read.
-
-![Read-only hardware smoke test card in simulation mode](docs/smoke-test.png)
 
 ### When a live driver call fails
 
