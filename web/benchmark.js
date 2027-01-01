@@ -124,6 +124,11 @@ bool march(vec3 ro, vec3 rd, out vec3 hp, out vec3 hn, out float glow, out float
   if (hit) {
     hn = calcNormal(hp);
   }
+  // Write the accumulating outs. Leaving them unwritten (as this port did)
+  // hands back undefined values, and the final colP *= glow then zeroes the
+  // whole frame, so the benchmark rendered pure black.
+  glow = 1.0 - exp(-g * 0.25);
+  density = den;
   return hit;
 }
 

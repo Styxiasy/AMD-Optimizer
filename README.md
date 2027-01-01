@@ -2,7 +2,7 @@
 
 **Safe auto-tuner, benchmark, and game launcher for AMD Radeon GPUs.**
 
-**Version 1.4.1** · Local-only · No cloud · No telemetry
+**Version 1.4.2** · Local-only · No cloud · No telemetry
 
 PulseTune is a local standalone desktop app that benchmarks your AMD Radeon GPU, searches for the highest safe core clock and power limit under a strict temperature budget, watches thermals with a hard-limit guard, and launches games with the right tuning profile. It opens as a native Qt window (not a browser webview); a web dashboard is also available with `--web`.
 
@@ -13,6 +13,18 @@ It reads real sensors through AMD's official **ADLX** interface on Windows. When
 > **Safety first.** Overclocking and tuning are at your own risk. PulseTune applies live settings only (no BIOS flash), never raises voltage above stock, never changes VRAM clocks, and rolls back on a hard thermal limit. The live ADLX path was written against AMD's official `amd-adlx` API and tested with a fake ADLX module. It was not run on Windows AMD hardware while this project was built. Run the read-only smoke test first: `py app.py --smoke-test`.
 
 ---
+
+## What's new in v1.4.2
+
+Making the GPU load real, and the window actually open:
+
+- **The native window now starts.** Three separate bugs stopped it, and the launcher quietly fell back to the browser dashboard instead: `QOpenGLWidget` was imported from `PySide6.QtOpenGL` (it lives in `QtOpenGLWidgets`), the dashboard's history chart shadowed `QWidget.update()` and raised on the first refresh, and the GL widget asked for `QOpenGLVersionProfile.CoreProfile`, which does not exist. If you have been seeing the browser dashboard, that was why.
+- **The stress test actually loads the card now.** The old widget drew a 560x320 box with a broken shader: PySide6 does not expose `glShaderSource`, `glGenVertexArrays` or the `GL_*` constants, so nothing was ever compiled or drawn, and the shader itself returned an undefined glow value that multiplied the frame to black. The scene now compiles through Qt's own shader classes, renders at the full size of its view, and scales the work per pixel until a frame takes ~10 ms, so a fast card is pinned instead of finishing instantly.
+- **It tells you which renderer it is on.** `GL_RENDERER` and `GL_VENDOR` are shown in the Benchmark view, and on a software renderer (llvmpipe, `opengl32sw`, the Microsoft Basic Render Driver) the stress test refuses to run and says why, instead of reporting an FPS number that describes the CPU.
+- **A global OpenGL format is set before `QApplication`:** 3.3 core, depth 24, no multisampling, swap interval 0. Qt no longer gets to pick a format for itself, which is how the app could silently land on the software rasterizer.
+- **The auto-tuner no longer needs a browser.** Its built-in load is the same scene, rendered offscreen in the app at 1280x720, so it keeps running whichever view is open and the FPS feed is measured, not simulated.
+- **Fullscreen benchmark**, so the stress test can render at the screen's resolution instead of inside a card in the window.
+- Results now record the resolution, the per-pixel work, the frame count and the renderer next to the FPS number.
 
 ## What's new in v1.4.1
 
@@ -29,7 +41,7 @@ A deep audit of the native desktop UI across every scenario, fixing ten bugs:
 
 - **Auto-Tune** searches for the best safe profile: baseline, cooling + power, clock steps, then a stability check under load.
 - **Card registry for every AMD Radeon GPU** — per-card safe envelopes for the RX 6000/7000/9000 series (RDNA 2/3/4), with a conservative generic envelope for unlisted cards.
-- **Benchmark** with a built-in WebGL2 shader stress test; saves the last 12 runs. Orphaned sessions auto-expire so a closed tab can never block a new run.
+- **Benchmark** with a built-in OpenGL 3.3 shader stress test that runs in the app window; saves the last 12 runs. Orphaned sessions auto-expire so a closed tab can never block a new run.
 - **Games** — add any executable, assign a profile and an in-game graphics preset, add notes, scan Steam, launch with the guard running. The previous profile is restored when the game exits.
 - **Thermal guard** samples every 0.5 s and resets to stock if a hard limit is hit.
 - **Read-only smoke test** verifies the driver path without changing any setting.
@@ -55,7 +67,7 @@ Or double-click `run.bat`. It installs `amd-adlx` if missing, then opens the nat
 
 ### Windows app (single .exe, no Python install needed)
 
-Download `PulseTune.exe` from the [v1.4.1 release](https://github.com/Styxiasy/AMD-Optimizer/releases/tag/v1.4.1) and double-click it. The exe is built on a Windows runner by the [Build Windows app](.github/workflows/windows-build.yml) workflow. It bundles Python 3.12, the native Qt desktop UI, the web dashboard, and the official `amd-adlx` wheel. The standalone exe is about **90 MB** — only the Qt modules the app uses are bundled (via `PySide6_Essentials`), not the full `PySide6` meta-package.
+Download `PulseTune.exe` from the [v1.4.2 release](https://github.com/Styxiasy/AMD-Optimizer/releases/tag/v1.4.2) and double-click it. The exe is built on a Windows runner by the [Build Windows app](.github/workflows/windows-build.yml) workflow. It bundles Python 3.12, the native Qt desktop UI, the web dashboard, and the official `amd-adlx` wheel. The standalone exe is about **90 MB** — only the Qt modules the app uses are bundled (via `PySide6_Essentials`), not the full `PySide6` meta-package.
 
 ```text
 PulseTune.exe                  start the native desktop window
@@ -154,16 +166,18 @@ What it **does not** change: voltage stays at stock, VRAM stays at stock, and no
 
 Test windows: **Quick 8s**, **Standard 12s**, or **Thorough 20s** per candidate. A run usually needs 5–9 windows. On a real card, longer windows give better thermal accuracy.
 
-By default the tuner starts a built-in WebGL2 shader load in the browser and uses its measured FPS. Turn the load off to tune against a game you launched separately; in live mode the tuner then reads FPS from AMD ADLX (with no game, it falls back to clock headroom only).
+By default the tuner renders its own GPU load: the same stress scene, offscreen at 1280x720, inside the app, and it tunes against the FPS it measures. No browser is involved. Turn the load off to tune against a game you launched separately; in live mode the tuner then reads FPS from AMD ADLX (with no game, it falls back to clock headroom only). In `--web` mode the load is the WebGL2 canvas in the page, as before.
 
 ### Benchmark
 
-- Built-in shader stress test with 15s, 30s, or 60s runs.
-- Measures achieved FPS (not VSync-capped), average FPS, 1% low, average temperature, peak hotspot, average clock, power, and fan speed.
-- Saves the last 12 runs with the active profile name.
-- A benchmark session whose browser client leaves is auto-expired after a grace window, so a closed tab can never block a new benchmark.
+- Native OpenGL 3.3 stress test in the app window, with 15s, 30s, or 60s runs and an optional fullscreen mode.
+- The view shows which renderer it is on (`GL_RENDERER`, `GL_VENDOR`, the GL version and whether vsync is off). On a software renderer the test refuses to run and explains why.
+- The frame is rendered at the full size of the view, in device pixels, and the per-pixel work is calibrated at the start of each run so a frame takes roughly 10 ms. A faster card gets more work per pixel, so it is genuinely pinned rather than idling through a tiny drawing.
+- Measures achieved FPS (GPU-synchronised per frame, so not VSync-capped), average FPS, 1% low, average temperature, peak hotspot, average clock, power, and fan speed.
+- Saves the last 12 runs with the active profile name, the resolution, the per-pixel work, the frame count and the renderer.
+- A benchmark session whose client leaves is auto-expired after a grace window, so a closed window can never block a new benchmark.
 
-In Simulation mode, FPS and sensors come from the model. On Windows with ADLX, the same shader loads the real GPU and sensors come from the driver.
+In Simulation mode, FPS and sensors come from the model. On Windows with ADLX, the same scene loads the real GPU and sensors come from the driver.
 
 ### Games
 
@@ -217,7 +231,7 @@ The **thermal guard** samples every 0.5 seconds while PulseTune is open:
 
 The tuner pauses the guard while it runs and performs its own per-sample hard-limit checks. A hard-limit hit stops the run and resets to stock.
 
-If the browser page stops sending FPS during the stability check, the check fails safely and restores the previous profile. Cancelling auto-tune restores the previous profile (or factory settings if that restore fails).
+If the GPU load stops sending FPS during the stability check (the load cannot start, or the context is lost), the check fails safely and restores the previous profile. Cancelling auto-tune restores the previous profile (or factory settings if that restore fails).
 
 Tuning through ADLX is **live only**. A reboot returns the card to stock. Closing PulseTune also stops the guard and the benchmark load.
 
@@ -227,7 +241,8 @@ Tuning through ADLX is **live only**. A reboot returns the card to stock. Closin
 - **Fan support differs by board.** If manual fan tuning is missing or rejected, the profile still applies power/clock changes and shows a warning; stock fan control remains. The smoke test shows it as an optional warning.
 - **Hotspot may be missing.** Some driver versions do not expose hotspot. The tuner then uses edge temperature only. The smoke test warns about this.
 - **Run the smoke test first.** It verifies the exact driver calls on your PC before a profile or auto-tune run can write anything.
-- **FPS source.** With the built-in benchmark, FPS comes from the browser's achieved frame rate. When tuning against a separately launched game, FPS comes from `ADLX GetCurrentFPS`; not every game reports it.
+- **FPS source.** With the built-in load, FPS is the achieved frame rate the app measured itself: the native widget for a benchmark, the offscreen load for auto-tune (the browser canvas in `--web` mode). When tuning against a separately launched game, FPS comes from `ADLX GetCurrentFPS`; not every game reports it.
+- **Software OpenGL is refused.** If the driver exposes only a software renderer, PulseTune will not report a GPU number at all. That usually means a missing or broken OpenGL component in the AMD driver, or a remote-desktop/virtual-machine session in the way.
 - **Close the game before a normal auto-tune** when using the built-in load. Two GPU loads make the result noisy.
 - **Simulation numbers are not measurements.** They are only for preview and tests.
 - No anti-cheat bypass is included. PulseTune interacts with the AMD driver, not game processes, but check each game's rules for third-party tools.
@@ -271,9 +286,20 @@ The dashboard and backend use only the Python standard library; `amd-adlx` is op
     index.html            Dashboard shell
     styles.css            Dark cockpit styling
     app.js                State, charts, forms, benchmark wiring
-    benchmark.js          WebGL2 GPU load and FPS measurement
+    benchmark.js          WebGL2 GPU load and FPS measurement (--web only)
+  native/
+    app.py                Native entry point: installs the OpenGL format, opens the window
+    main_window.py        Sidebar, stacked views, fullscreen benchmark, status poller
+    gl_shader.py          The stress scene (GLSL 330 core)
+    gl_renderer.py        Shader program, vertex array, uniform binding, renderer strings
+    gl_quality.py         Software-renderer detection, work calibration, frame accounting
+    gl_widget.py          On-screen QOpenGLWidget stress test and FPS measurement
+    gpu_load.py           Offscreen load that feeds the auto-tuner
+    gl_enums.py           The GL enum values PySide6 does not expose
+    theme.py              Qt stylesheet and colours
+    views/                Dashboard, Tune, Benchmark, Games, Profiles, Safety
   dx12_upscaler/          DirectX 12 upscaler prototype (source + Python reference)
-  tests/                  99 unit, API, and fake-ADLX tests
+  tests/                  121 unit, API, and fake-ADLX tests
   docs/                   Tuning guide
   data/                   state.json is created here at runtime (ignored)
 ```

@@ -7,6 +7,7 @@ the active view from the in-process ``Manager`` on a timer.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
@@ -42,8 +43,12 @@ class MainWindow(QMainWindow):
         self.manager = manager
         self.setWindowTitle("PulseTune")
         self.resize(1240, 820)
+        self._bench_fullscreen = False
         self._build()
         self._start_poller()
+        # Esc leaves a fullscreen benchmark from anywhere in the window.
+        self._esc = QShortcut(QKeySequence(Qt.Key_Escape), self)
+        self._esc.activated.connect(self._exit_fullscreen_benchmark)
 
     # ------------------------------------------------------------------ UI
     def _build(self):
@@ -57,11 +62,13 @@ class MainWindow(QMainWindow):
 
         # Right column: header + stacked views.
         right = QWidget()
+        self._right = right
         right_layout = QVBoxLayout(right)
         right_layout.setContentsMargins(28, 24, 28, 20)
         right_layout.setSpacing(18)
 
         header = QWidget()
+        self._header = header
         header_layout = QVBoxLayout(header)
         header_layout.setContentsMargins(0, 0, 0, 0)
         header_layout.setSpacing(2)
@@ -89,6 +96,7 @@ class MainWindow(QMainWindow):
 
     def _build_sidebar(self) -> QWidget:
         sidebar = QWidget()
+        self._sidebar = sidebar
         sidebar.setObjectName("sidebar")
         sidebar.setFixedWidth(230)
         layout = QVBoxLayout(sidebar)
@@ -130,6 +138,31 @@ class MainWindow(QMainWindow):
         ver.setStyleSheet("font-size: 11px;")
         layout.addWidget(ver)
         return sidebar
+
+    # ------------------------------------------------------------- fullscreen
+    def set_benchmark_fullscreen(self, on: bool):
+        """Give the benchmark the whole screen, or give the window back.
+
+        Hiding the sidebar and header is what makes the GL view render at the
+        screen's resolution instead of the size of a card inside the window.
+        """
+        on = bool(on)
+        if on == self._bench_fullscreen:
+            return
+        self._bench_fullscreen = on
+        self._sidebar.setVisible(not on)
+        self._header.setVisible(not on)
+        view = self.views.get("bench")
+        if hasattr(view, "apply_fullscreen_layout"):
+            view.apply_fullscreen_layout(on)
+        if on:
+            self.showFullScreen()
+        else:
+            self.showNormal()
+
+    def _exit_fullscreen_benchmark(self):
+        if self._bench_fullscreen:
+            self.set_benchmark_fullscreen(False)
 
     # ---------------------------------------------------------------- nav
     def _goto(self, key: str):

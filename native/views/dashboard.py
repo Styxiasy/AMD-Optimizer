@@ -168,7 +168,7 @@ class DashboardView(QWidget):
                 val_label.setText(f"{v:.0f}")
                 val_label.setStyleSheet("font-size: 20px; font-weight: 600;")
 
-        self._chart.update(status.get("history") or [])
+        self._chart.set_history(status.get("history") or [])
 
 
 class HistoryChart(QWidget):
@@ -179,9 +179,12 @@ class HistoryChart(QWidget):
         self.setMinimumHeight(220)
         self._history: list[dict] = []
 
-    def update(self, history: list[dict]):
+    def set_history(self, history: list[dict]):
+        # Not named update(): QWidget.update() takes no arguments, and shadowing
+        # it with a required one made the first dashboard refresh raise
+        # TypeError, which took the whole native window down at startup.
         self._history = history
-        self.update()
+        QWidget.update(self)
 
     def paintEvent(self, event):
         from PySide6.QtGui import QPainter, QPen, QColor

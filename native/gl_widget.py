@@ -1,376 +1,250 @@
 """OpenGL benchmark widget for the native UI.
 
-Ports the DX12-class WebGL2 fractal shader from ``web/benchmark.js`` to
-desktop OpenGL (core profile) so the GPU stress test runs inside the Qt
-window instead of a browser. It renders continuously, counts frames, and
-reports achieved FPS to a callback so the backend can record the feed.
+Renders the desktop port of the WebGL2 fractal scene inside the Qt window and
+measures achieved FPS. Three things this widget is careful about, because the
+whole point of the benchmark is a number you can trust:
+
+* it reports which OpenGL renderer it is actually on (``GL_RENDERER`` /
+  ``GL_VENDOR``) and refuses to run a stress test on a software rasterizer,
+  where the "FPS" would describe the CPU;
+* it draws at the full size of its view in device pixels, and scales the work
+  per pixel until a frame takes a measurable amount of time, so a fast card is
+  pinned instead of finishing a small box in a millisecond;
+* it blocks on ``glFinish`` per frame, so the frame counter counts frames the
+  GPU finished, not frames that were merely submitted.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QTimer, Signal
-from PySide6.QtGui import QOpenGLVersionProfile
-from PySide6.QtOpenGL import (
-    QOpenGLFunctions_3_3_Core,
-    QOpenGLWidget,
-)
+import time
 
-VERTEX_SOURCE = """#version 330 core
-layout(location = 0) in vec2 a_pos;
-void main() {
-  gl_Position = vec4(a_pos, 0.0, 1.0);
-}
-"""
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+try:  # Qt 6 keeps QOpenGLWidget in its own module
+    from PySide6.QtOpenGLWidgets import QOpenGLWidget
+except ImportError:  # pragma: no cover - older/other PySide6 layouts
+    from PySide6.QtOpenGL import QOpenGLWidget  # type: ignore[no-redef]
+from PySide6.QtWidgets import QSizePolicy
 
-FRAGMENT_SOURCE = """#version 330 core
-out vec4 outColor;
+from .gl_quality import StressRun, is_software_renderer, software_renderer_message
+from .gl_renderer import StressRenderer, core_functions
 
-uniform vec2 u_res;
-uniform float u_time;
+# Wall-clock budget of GPU work inside one paint event. Rendering more than one
+# frame per paint keeps the card busy across the gap between paints (Qt still
+# has to composite and run the event loop), while the budget keeps the window
+# responsive enough to cancel.
+PAINT_BUDGET_S = 0.012
 
-#define PI 3.14159265359
-
-mat2 rot(float a) {
-  float c = cos(a);
-  float s = sin(a);
-  return mat2(c, -s, s, c);
-}
-
-float smin(float a, float b, float k) {
-  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-  return mix(b, a, h) - k * h * (1.0 - h);
-}
-
-float sdSphere(vec3 p, float r) { return length(p) - r; }
-
-float sdTorus(vec3 p, vec2 t) {
-  vec2 q = vec2(length(p.xz) - t.x, p.y);
-  return length(q) - t.y;
-}
-
-// Folded fractal with six fold levels, each rotated by time.
-float sdFractal(vec3 p) {
-  float scale = 1.0;
-  float d = 1e9;
-  for (int i = 0; i < 6; i++) {
-    float fi = float(i);
-    float a = u_time * 0.15 + fi * 0.31;
-    p.xy *= rot(a + fi * 0.13);
-    p.yz *= rot(a * 0.8 + fi * 0.07);
-    p = abs(p) - vec3(0.42) * scale;
-    d = min(d, length(p) - 0.16 * scale);
-    scale *= 0.5;
-  }
-  return d;
-}
-
-float sdScene(vec3 p) {
-  float f = sdFractal(p);
-  float sphere = sdSphere(p - vec3(0.0, 0.0, 0.0), 0.85);
-  float torus = sdTorus(p - vec3(0.0, 0.3, 0.0), vec2(1.25, 0.35));
-  float d = smin(f, sphere, 0.22);
-  d = smin(d, torus, 0.16);
-  d = min(d, p.y + 2.0);
-  return d;
-}
-
-vec3 calcNormal(vec3 p) {
-  vec2 e = vec2(1.0, -1.0);
-  float h = 0.0015;
-  return normalize(
-    e.xyy * sdScene(p + e.xyy * h) +
-    e.yyx * sdScene(p + e.yyx * h) +
-    e.yxy * sdScene(p + e.yxy * h) +
-    e.xxx * sdScene(p + e.xxx * h)
-  );
-}
-
-float softShadow(vec3 ro, vec3 rd, float mint, float maxt, float k) {
-  float res = 1.0;
-  float t = mint;
-  for (int i = 0; i < 16; i++) {
-    float h = sdScene(ro + rd * t);
-    if (h < 0.0015) return 0.0;
-    res = min(res, k * h / t);
-    t += clamp(h, 0.01, 0.25);
-    if (t > maxt) break;
-  }
-  return clamp(res, 0.0, 1.0);
-}
-
-bool march(vec3 ro, vec3 rd, out vec3 hp, out vec3 hn, out float glow, out float density) {
-  float t = 0.08;
-  float g = 0.0;
-  float den = 0.0;
-  bool hit = false;
-  for (int i = 0; i < 180; i++) {
-    float fi = float(i);
-    vec3 p = ro + rd * t;
-    float w1 = u_time * 0.2 + 0.1 * sin(u_time * 0.4 + fi * 0.05);
-    float w2 = 0.3 + u_time * 0.08 + 0.08 * cos(u_time * 0.3 + fi * 0.04);
-    vec3 q = p;
-    q.xz *= rot(w1);
-    q.xy *= rot(w2);
-    q.yz *= rot(w1 * 0.7);
-    float d = sdScene(q);
-    den += exp(-t * 0.3);
-    g += (0.03 / max(0.03, d * d + 0.015)) * exp(-t * 0.3);
-    if (d < 0.0018) { hit = true; hp = q; break; }
-    t += clamp(d, 0.03, 0.6) * 0.6;
-    if (t > 14.0) break;
-  }
-  if (hit) hn = calcNormal(hp);
-  return hit;
-}
-
-const vec3 LP[6] = vec3[6](
-  vec3(4.0, 5.0, 3.0), vec3(-4.0, 4.0, 3.0), vec3(0.0, 6.0, -4.0),
-  vec3(5.0, -2.0, 4.0), vec3(-5.0, -1.0, 3.0), vec3(1.0, 3.0, 5.0)
-);
-const vec3 LC[6] = vec3[6](
-  vec3(1.0, 0.7, 0.4), vec3(0.4, 0.7, 1.0), vec3(0.5, 1.0, 0.7),
-  vec3(1.0, 0.5, 0.7), vec3(0.7, 0.6, 1.0), vec3(0.4, 1.0, 0.9)
-);
-
-void shade(vec3 pos, vec3 nrm, out vec3 light) {
-  light = vec3(0.0);
-  for (int i = 0; i < 6; i++) {
-    vec3 ld = normalize(LP[i] - pos);
-    float dist = length(LP[i] - pos);
-    float atten = 1.0 / (1.0 + 0.04 * dist * dist);
-    float diff = max(dot(nrm, ld), 0.0);
-    float sh = softShadow(pos + nrm * 0.02, ld, 0.02, dist, 8.0);
-    light += LC[i] * diff * atten * sh;
-  }
-  light += vec3(0.06, 0.07, 0.09);
-}
-
-void main() {
-  vec2 frag = gl_FragCoord.xy;
-  vec3 col = vec3(0.0);
-  for (int s = 0; s < 4; s++) {
-    float sx = mod(float(s), 2.0) - 0.5;
-    float sy = mod(floor(float(s) / 2.0), 2.0) - 0.5;
-    vec2 uv = ((frag + vec2(sx, sy)) * 2.0 - u_res) / min(u_res.x, u_res.y);
-    vec3 ro = vec3(0.0, 0.2, -4.2);
-    vec3 rd = normalize(vec3(uv, 1.6));
-    float ang = u_time * 0.05;
-    mat2 cr = rot(ang);
-    ro.xz = cr * ro.xz;
-    rd.xz = cr * rd.xz;
-    vec3 hp; vec3 hn; float glow; float den;
-    bool hit = march(ro, rd, hp, hn, glow, den);
-    float ao = clamp(1.0 - den * 0.012, 0.0, 1.0);
-    vec3 colP = vec3(0.18, 0.32, 0.55) * ao;
-    vec3 light = vec3(0.0);
-    if (hit) {
-      shade(hp, hn, light);
-      colP += light;
-      colP += vec3(1.0, 0.5, 0.2) * pow(clamp(glow * 0.3, 0.0, 1.0), 2.0);
-      vec3 roR = hp + hn * 0.02;
-      vec3 rdR = reflect(rd, hn);
-      vec3 hpR; vec3 hnR; float gR; float denR;
-      bool hitR = march(roR, rdR, hpR, hnR, gR, denR);
-      vec3 reflCol;
-      if (hitR) {
-        reflCol = vec3(0.25, 0.4, 0.6) * ao + vec3(0.1, 0.15, 0.2) * gR;
-      } else {
-        reflCol = mix(vec3(0.08, 0.12, 0.2), vec3(0.25, 0.4, 0.6), clamp(gR, 0.0, 1.0));
-      }
-      colP += reflCol * 0.45;
-    }
-    colP *= glow;
-    col += colP;
-  }
-  col /= 4.0;
-  col = col / (1.0 + col * 0.8);
-  col = pow(col, vec3(0.85));
-  outColor = vec4(col, 1.0);
-}
-"""
+# Idle preview cadence. Cheap (one sample per pixel) so it does not load the
+# card when no benchmark is running.
+IDLE_INTERVAL_MS = 100
 
 
 class BenchmarkGLWidget(QOpenGLWidget):
-    """Renders the DX12-class fractal scene and measures achieved FPS.
+    """Renders the stress scene and measures achieved FPS.
 
-    Emits ``fps_sample`` (rounded FPS) on each sample window so the view can
-    feed the backend. The GL context is created with a core 3.3 profile so
-    the desktop shader compiles.
+    Signals
+    -------
+    fps_sample(float, float)
+        Measured FPS and the seconds measured so far, once per 0.5 s window.
+    finished(list)
+        The FPS samples of a completed run.
+    renderer_ready(str, str, str, str)
+        Renderer, vendor, GL version, GLSL version of the live context.
+    renderer_failed(str)
+        Plain reason the widget cannot run a real stress test (software
+        renderer, no 3.3 core context, shader failure). No FPS is reported
+        when this fires.
     """
 
-    fps_sample = Signal(float, float)  # fps, elapsed_s
-    finished = Signal(list)            # list of fps samples
+    fps_sample = Signal(float, float)
+    finished = Signal(list)
+    renderer_ready = Signal(str, str, str, str)
+    renderer_failed = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(560, 320)
-        self._funcs: QOpenGLFunctions_3_3_Core | None = None
-        self._program = None
-        self._vao = None
-        self._buffer = None
-        self._u_res = None
-        self._u_time = None
+        self.setMinimumSize(QSize(320, 180))
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        self.setFocusPolicy(Qt.StrongFocus)
 
-        self._running = False
-        self._duration = 0.0
-        self._started_at = 0.0
-        self._elapsed = 0.0
-        self._warmup_end = 0.0
-        self._frames = 0
-        self._frames_at_sample = 0
-        self._last_sample_at = 0.0
-        self._samples: list[float] = []
+        self._renderer: StressRenderer | None = None
+        self._failure = ""
+        self._software = False
+        self._run: StressRun | None = None
+        self._last_summary: dict = {}
+        self._clock_start = time.monotonic()
         self._timer = QTimer(self)
-        self._timer.setTimerType(1)  # coarse-ish but we drive via paintGL
-        self._timer.timeout.connect(self._on_timer)
+        self._timer.setTimerType(Qt.PreciseTimer)
+        self._timer.timeout.connect(self._on_tick)
+
+    # ---------------------------------------------------------------- state
+    @property
+    def renderer_name(self) -> str:
+        return self._renderer.renderer if self._renderer else ""
+
+    @property
+    def vendor_name(self) -> str:
+        return self._renderer.vendor if self._renderer else ""
+
+    @property
+    def failure(self) -> str:
+        return self._failure
+
+    @property
+    def is_software(self) -> bool:
+        return self._software
+
+    @property
+    def running(self) -> bool:
+        return bool(self._run and self._run.running)
+
+    @property
+    def phase(self) -> str:
+        return self._run.phase if self._run else StressRun.PHASE_IDLE
+
+    def describe_renderer(self) -> str:
+        """One line for the UI: renderer, vendor, GL version, vsync state."""
+        if self._renderer is None:
+            return self._failure or "OpenGL is starting…"
+        parts = [self._renderer.renderer or "unknown renderer"]
+        if self._renderer.vendor:
+            parts.append(self._renderer.vendor)
+        if self._renderer.gl_version:
+            parts.append("GL " + self._renderer.gl_version)
+        parts.append(self._vsync_text())
+        return " · ".join(parts)
+
+    def _vsync_text(self) -> str:
+        try:
+            interval = self.context().format().swapInterval()
+        except Exception:
+            interval = None
+        if interval is None:
+            return "vsync unknown"
+        return "vsync off" if interval == 0 else f"vsync ON (interval {interval})"
+
+    def render_size(self) -> tuple[int, int]:
+        """Drawing-buffer size in device pixels."""
+        ratio = self.devicePixelRatioF() if hasattr(self, "devicePixelRatioF") else 1.0
+        ratio = ratio or 1.0
+        return (
+            max(1, int(round(self.width() * ratio))),
+            max(1, int(round(self.height() * ratio))),
+        )
+
+    def run_facts(self) -> dict:
+        """Resolution, work per pixel and frame count of the current (or last) run."""
+        width, height = self.render_size()
+        run = self._run
+        facts = dict(self._last_summary) if self._last_summary else {}
+        facts.update(
+            {
+                "resolution": f"{width}x{height}",
+                "samples_per_pixel": run.samples_per_pixel if run else facts.get("samples_per_pixel", 1),
+                "frames": run.frames if run else facts.get("frames", 0),
+                "frames_total": run.frames_total if run else facts.get("frames_total", 0),
+                "renderer": self._renderer.renderer if self._renderer else "",
+            }
+        )
+        return facts
 
     # ------------------------------------------------------------------ GL
     def initializeGL(self):
-        profile = QOpenGLVersionProfile()
-        profile.setVersion(3, 3)
-        profile.setProfile(QOpenGLVersionProfile.CoreProfile)
-        self._funcs = QOpenGLFunctions_3_3_Core(profile)
-        if self._funcs is None:
-            raise RuntimeError("OpenGL 3.3 core context is not available.")
-        self._funcs.glClearColor(0.027, 0.04, 0.06, 1.0)
-        self._init_resources()
+        self._renderer = None
+        self._failure = ""
+        self._software = False
+        try:
+            funcs = core_functions(self.context())
+            renderer = StressRenderer(funcs)
+        except Exception as exc:
+            self._fail(str(exc))
+            return
 
-    def _init_resources(self):
-        f = self._funcs
+        self._renderer = renderer
+        if is_software_renderer(renderer.renderer, renderer.vendor):
+            self._software = True
+            self._fail(software_renderer_message(renderer.renderer, renderer.vendor))
+            return
 
-        def compile(type_, src):
-            sh = f.glCreateShader(type_)
-            f.glShaderSource(sh, src)
-            f.glCompileShader(sh)
-            if not f.glGetShaderiv(sh, f.GL_COMPILE_STATUS):
-                log = f.glGetShaderInfoLog(sh)
-                f.glDeleteShader(sh)
-                raise RuntimeError("Shader compile failed: " + log)
-            return sh
+        self.renderer_ready.emit(
+            renderer.renderer, renderer.vendor, renderer.gl_version, renderer.glsl_version
+        )
+        self._timer.start(IDLE_INTERVAL_MS)
 
-        vs = compile(f.GL_VERTEX_SHADER, VERTEX_SOURCE)
-        fs = compile(f.GL_FRAGMENT_SHADER, FRAGMENT_SOURCE)
-        prog = f.glCreateProgram()
-        f.glAttachShader(prog, vs)
-        f.glAttachShader(prog, fs)
-        f.glLinkProgram(prog)
-        f.glDeleteShader(vs)
-        f.glDeleteShader(fs)
-        if not f.glGetProgramiv(prog, f.GL_LINK_STATUS):
-            raise RuntimeError("Shader link failed: " + f.glGetProgramInfoLog(prog))
-        self._program = prog
-
-        self._vao = f.glGenVertexArrays(1)
-        f.glBindVertexArray(self._vao)
-        self._buffer = f.glGenBuffers(1)
-        f.glBindBuffer(f.GL_ARRAY_BUFFER, self._buffer)
-        verts = [-1.0, -1.0, 3.0, -1.0, -1.0, 3.0]
-        f.glBufferData(f.GL_ARRAY_BUFFER, len(verts) * 4, verts, f.GL_STATIC_DRAW)
-        f.glEnableVertexAttribArray(0)
-        f.glVertexAttribPointer(0, 2, f.GL_FLOAT, False, 0, 0)
-        f.glBindVertexArray(0)
-        self._u_res = f.glGetUniformLocation(prog, "u_res")
-        self._u_time = f.glGetUniformLocation(prog, "u_time")
+    def _fail(self, message: str):
+        self._failure = message
+        self.renderer_failed.emit(message)
 
     def paintGL(self):
-        f = self._funcs
-        if f is None or self._program is None:
+        renderer = self._renderer
+        if renderer is None:
             return
-        now_ms = self._elapsed * 1000.0
-        f.glViewport(0, 0, self.width(), self.height())
-        f.glClear(f.GL_COLOR_BUFFER_BIT)
-        f.glUseProgram(self._program)
-        f.glUniform2f(self._u_res, float(self.width()), float(self.height()))
-        f.glUniform1f(self._u_time, now_ms / 1000.0)
-        f.glBindVertexArray(self._vao)
-        f.glDrawArrays(f.GL_TRIANGLES, 0, 3)
-        f.glBindVertexArray(0)
-        # Finish (not flush) so this frame's GPU work is fully complete
-        # before we count it and before Qt swaps it to the screen. This is
-        # required for an accurate stress test:
-        #   - the frame counter must reflect frames the GPU actually
-        #     rendered, not just submissions (flush would let the 1 ms timer
-        #     race ahead and report a bogus ~1600 fps),
-        #   - the swap must present a complete frame, not a partially
-        #     rendered one (flush races the next clear/draw and shows black).
-        # The GUI thread is intentionally busy for the duration of each
-        # heavy shader frame — that is the point of a GPU stress test, and
-        # it naturally paces the event loop to real GPU throughput.
-        f.glFinish()
-        self._frames += 1
+        width, height = self.render_size()
+        renderer.begin_frame(width, height)
+
+        run = self._run
+        if run is None or not run.running:
+            # Idle preview: one cheap frame, nothing measured.
+            renderer.draw(width, height, time.monotonic() - self._clock_start, 1)
+            renderer.finish()
+            return
+
+        budget_end = time.monotonic() + PAINT_BUDGET_S
+        while True:
+            frame_start = time.monotonic()
+            samples = run.begin_frame(frame_start)
+            renderer.draw(width, height, frame_start - self._clock_start, samples)
+            renderer.finish()
+            frame_end = time.monotonic()
+            for fps in run.end_frame(frame_end, (frame_end - frame_start) * 1000.0):
+                self.fps_sample.emit(fps, run.elapsed)
+            if run.done:
+                self._finish_run()
+                return
+            if frame_end >= budget_end:
+                return
 
     def resizeGL(self, w, h):
-        if self._funcs is not None:
-            self._funcs.glViewport(0, 0, w, h)
+        # draw() sets the viewport from the drawing-buffer size every frame.
+        pass
 
     # ------------------------------------------------------------ lifecycle
-    def start(self, duration_s: float):
-        """Begin a benchmark run. Renders continuously and reports FPS."""
+    def start(self, duration_s: float) -> bool:
+        """Begin a benchmark run of ``duration_s`` seconds and report FPS."""
         self.stop()
-        self._duration = float(duration_s)
-        self._samples = []
-        self._running = True
-        self._frames = 0
-        self._frames_at_sample = 0
-        self._started_at = _now()
-        self._elapsed = 0.0
-        self._last_sample_at = 0.0
-        # Warm-up: let clocks ramp and the pipeline settle before counting.
-        self._warmup_end = self._started_at + 0.7
-        self._timer.start(1)
+        if self._renderer is None or self._software:
+            # Nothing to measure: say why instead of reporting a made-up FPS.
+            self.renderer_failed.emit(
+                self._failure or "The OpenGL renderer is not ready, so no benchmark can run."
+            )
+            return False
+        self._clock_start = time.monotonic()
+        self._run = StressRun(duration_s=duration_s)
+        self._run.start(0.0)
+        self._timer.start(0)
+        self.update()
+        return True
 
     def stop(self):
-        self._running = False
         self._timer.stop()
+        self._run = None
+        if self._renderer is not None and not self._software:
+            self._timer.start(IDLE_INTERVAL_MS)
 
-    def _on_timer(self):
-        if not self._running:
-            return
-        now = _now()
-        self._elapsed = now - self._started_at
-        # Only count frames after warm-up completes.
-        if now < self._warmup_end:
-            return
-        # Drive continuous rendering: Qt calls paintGL on timer + expose.
+    def _on_tick(self):
         self.update()
-        # Sample every 0.5s.
-        if self._last_sample_at == 0.0:
-            self._last_sample_at = now
-        if now - self._last_sample_at >= 0.5:
-            dt = now - self._last_sample_at
-            win_frames = self._frames - self._frames_at_sample
-            if dt > 0 and win_frames > 0:
-                fps = win_frames / dt
-                self._samples.append(round(fps, 1))
-                self.fps_sample.emit(fps, self._elapsed)
-            self._last_sample_at = now
-            self._frames_at_sample = self._frames
-        if self._duration and self._elapsed >= self._duration:
-            # Capture tail.
-            tail = now - self._last_sample_at
-            if tail >= 0.2:
-                win_frames = self._frames - self._frames_at_sample
-                if tail > 0 and win_frames > 0:
-                    self._samples.append(round(win_frames / tail, 1))
-            self._running = False
-            self._timer.stop()
-            self.finished.emit(list(self._samples))
+
+    def _finish_run(self):
+        run = self._run
+        self._timer.stop()
+        samples = list(run.samples) if run else []
+        # Keep the run's facts for the result view before dropping the run.
+        self._last_summary = run.summary() if run else {}
+        self._run = None
+        self.finished.emit(samples)
+        if self._renderer is not None and not self._software:
+            self._timer.start(IDLE_INTERVAL_MS)
 
     def cleanupGL(self):
-        f = self._funcs
-        if f is None:
-            return
-        if self._program:
-            f.glDeleteProgram(self._program)
-            self._program = None
-        if self._vao:
-            f.glDeleteVertexArrays(1, [self._vao])
-            self._vao = None
-        if self._buffer:
-            f.glDeleteBuffers(1, [self._buffer])
-            self._buffer = None
-
-
-def _now() -> float:
-    import time
-
-    return time.monotonic()
+        if self._renderer is not None:
+            self._renderer.release()
+            self._renderer = None

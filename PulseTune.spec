@@ -9,7 +9,7 @@ VERSION_FILE = ROOT / "packaging" / "version_info.txt"
 
 datas = [(str(ROOT / "web"), "web")]
 binaries = []
-hiddenimports = ["native"]
+hiddenimports = ["native", "PySide6.QtOpenGLWidgets", "PySide6.QtOpenGL"]
 
 # Bundle the official AMD ADLX wheel when it is installed in the build Python.
 try:

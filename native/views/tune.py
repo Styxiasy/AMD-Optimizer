@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..gpu_load import GpuLoadEngine, probe_renderer
 from ..theme import COLORS
 
 
@@ -42,6 +43,12 @@ class TuneView(QWidget):
         super().__init__(parent)
         self.manager = manager
         self._logged_events = 0
+        self._load = GpuLoadEngine(parent=self)
+        self._load.sample.connect(self._on_load_fps)
+        self._load.failed.connect(self._on_load_failed)
+        self._feed_id: str | None = None
+        self._load_failed_for: str | None = None
+        self._load_fps = 0.0
         self._build()
 
     def _build(self):
@@ -61,8 +68,19 @@ class TuneView(QWidget):
         form.addRow("Step duration", self._step_combo)
         self._builtin_load = QCheckBox("Use built-in GPU load")
         self._builtin_load.setChecked(True)
+        self._builtin_load.setToolTip(
+            "Render the stress scene in this app (native OpenGL) and tune against its "
+            "measured FPS. Turn it off to tune against a game you launched separately; "
+            "FPS then comes from AMD ADLX."
+        )
         form.addRow("", self._builtin_load)
         setup_layout.addLayout(form)
+
+        self._renderer_label = QLabel("Load renderer: checking…")
+        self._renderer_label.setObjectName("dim")
+        self._renderer_label.setWordWrap(True)
+        self._renderer_label.setStyleSheet("font-size: 11px;")
+        setup_layout.addWidget(self._renderer_label)
 
         self._start_btn = QPushButton("Start auto-tune")
         self._start_btn.setObjectName("primary")
@@ -86,6 +104,11 @@ class TuneView(QWidget):
         self._elapsed_label = QLabel("—")
         self._elapsed_label.setObjectName("dim")
         progress_layout.addWidget(self._elapsed_label)
+        self._load_label = QLabel("GPU load: idle")
+        self._load_label.setObjectName("dim")
+        self._load_label.setWordWrap(True)
+        self._load_label.setStyleSheet("font-size: 11px;")
+        progress_layout.addWidget(self._load_label)
         top.addWidget(progress, 1)
 
         root.addLayout(top)
@@ -110,10 +133,22 @@ class TuneView(QWidget):
 
     # ---------------------------------------------------------------- actions
     def _start(self):
+        use_load = self._builtin_load.isChecked()
+        if use_load:
+            # Never start a run whose load cannot touch the card: the tuner
+            # would then be measuring an idle GPU and could save a profile on
+            # noise. Say why, and let him tune against a game instead.
+            probe = probe_renderer()
+            if probe.get("error") or probe.get("software"):
+                message = probe.get("error") or _software_load_message(probe)
+                self._renderer_label.setText("Load renderer: unusable for a stress test")
+                self._log.appendPlainText("Built-in GPU load unavailable: " + message)
+                self._result_label.setText(message)
+                return
         step = [8, 12, 20][self._step_combo.currentIndex()]
         try:
             self.manager.start_auto_tune(
-                {"step_seconds": step, "use_builtin_load": self._builtin_load.isChecked()}
+                {"step_seconds": step, "use_builtin_load": use_load}
             )
         except Exception as exc:
             self._log.appendPlainText("Start error: " + str(exc))
@@ -130,6 +165,52 @@ class TuneView(QWidget):
             self._log.appendPlainText("Cancel error: " + str(exc))
         self._reset()
 
+    # ------------------------------------------------------------- GPU load
+    def _on_load_fps(self, fps: float):
+        self._load_fps = fps
+        if self._feed_id:
+            try:
+                self.manager.record_feed(self._feed_id, fps)
+            except Exception:
+                pass
+        facts = self._load.facts()
+        self._load_label.setText(
+            f"GPU load: {fps:.1f} FPS · {facts['resolution']} · "
+            f"{facts['samples_per_pixel']} samples/pixel · {facts['renderer'] or 'unknown'}"
+        )
+
+    def _on_load_failed(self, message: str):
+        self._feed_id = None
+        self._load_label.setText("GPU load: stopped")
+        self._log.appendPlainText("GPU load failed: " + message)
+
+    def _sync_load(self, tuner: dict):
+        """Start or stop the native GPU load to match the tuner's feed."""
+        feed_id = tuner.get("feed_id") if tuner.get("active") else None
+        wants_load = bool(feed_id) and tuner.get("use_builtin_load", True)
+        if not wants_load:
+            if self._load.running:
+                self._load.stop()
+                self._log.appendPlainText("GPU load stopped.")
+            self._feed_id = None
+            self._load_failed_for = None
+            if not tuner.get("active"):
+                self._load_label.setText("GPU load: idle")
+            return
+        if self._feed_id == feed_id and self._load.running:
+            return
+        if self._load_failed_for == feed_id:
+            return  # already reported this failure; do not retry every poll
+        if self._load.start():
+            self._feed_id = feed_id
+            self._load_failed_for = None
+            self._log.appendPlainText("GPU load started (native OpenGL).")
+            self._load_label.setText("GPU load: calibrating…")
+        else:
+            self._feed_id = None
+            self._load_failed_for = feed_id
+            self._on_load_failed(self._load.failure or "unknown error")
+
     def _reset(self):
         self._start_btn.setEnabled(True)
         self._cancel_btn.setEnabled(False)
@@ -138,6 +219,7 @@ class TuneView(QWidget):
     def refresh(self, status: dict):
         tuner = status.get("tuner") or {}
         active = tuner.get("active", False)
+        self._sync_load(tuner)
         if active:
             self._state_label.setText("Running")
             self._state_label.setStyleSheet("color: " + COLORS["teal"] + "; font-size: 20px; font-weight: 600;")
@@ -191,7 +273,26 @@ class TuneView(QWidget):
             self._result_label.setText("\n".join(parts) if parts else str(auto))
 
     def on_show(self):
-        pass
+        probe = probe_renderer()
+        if probe.get("error"):
+            self._renderer_label.setText("Load renderer: unavailable — " + probe["error"])
+        elif probe.get("software"):
+            self._renderer_label.setText(
+                "Load renderer: " + (probe.get("renderer") or "software") + " (software — cannot load the GPU)"
+            )
+        else:
+            self._renderer_label.setText(
+                "Load renderer: "
+                + (probe.get("renderer") or "unknown")
+                + (f" ({probe['vendor']})" if probe.get("vendor") else "")
+                + (f" · GL {probe['gl_version']}" if probe.get("gl_version") else "")
+            )
 
     def shutdown(self):
-        pass
+        self._load.shutdown()
+
+
+def _software_load_message(probe: dict) -> str:
+    from ..gl_quality import software_renderer_message
+
+    return software_renderer_message(probe.get("renderer"), probe.get("vendor"))

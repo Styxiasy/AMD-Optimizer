@@ -1090,6 +1090,22 @@ class Manager:
             self._fps_feeds.pop(bid, None)
             return {"cancelled": True}
 
+    @staticmethod
+    def _benchmark_extras(data):
+        """Validated optional load facts a client sends with a finished run."""
+        extras = {}
+        for key, limit in (("renderer", 120), ("resolution", 32)):
+            value = data.get(key)
+            if isinstance(value, str) and value.strip():
+                extras[key] = value.strip()[:limit]
+        for key, ceiling in (("samples_per_pixel", 64), ("frames", 10000000)):
+            value = data.get(key)
+            if isinstance(value, bool):
+                continue
+            if isinstance(value, (int, float)) and math.isfinite(value) and 0 <= value <= ceiling:
+                extras[key] = int(value)
+        return extras
+
     def finish_benchmark(self, data):
         if not isinstance(data, dict):
             raise ValueError("Benchmark data must be a JSON object.")
@@ -1184,6 +1200,11 @@ class Manager:
                 "avg_clock_mhz": round(sum(clocks) / len(clocks), 0) if clocks else None,
                 "avg_fan_pct": round(sum(fans) / len(fans), 1) if fans else None,
             }
+            # Optional facts about the load itself, reported by the native GL
+            # widget (renderer, drawing-buffer size, per-pixel work, frames
+            # actually rendered). They make the FPS number checkable instead
+            # of a bare figure.
+            summary.update(self._benchmark_extras(data))
             self.active_benchmark = None
             self._fps_feeds.pop(session_id, None)
             self.benchmarks.append(summary)
