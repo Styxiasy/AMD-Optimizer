@@ -6,7 +6,7 @@ on:
       release_tag:
         description: "Release tag to attach PulseTune.exe to (empty = do not attach)"
         required: false
-        default: "v1.4.2"
+        default: "v1.4.3"
   push:
     tags:
       - "v*"

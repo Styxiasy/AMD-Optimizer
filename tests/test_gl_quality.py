@@ -17,10 +17,14 @@ if str(ROOT) not in sys.path:
 from engine.manager import Manager  # noqa: E402
 from native import gl_quality, gl_shader  # noqa: E402
 from native.gl_quality import (  # noqa: E402
+    DEFAULT_QUALITY_INDEX,
     MAX_SAMPLES,
+    QUALITY_LEVELS,
     StressRun,
     calibrate_samples,
     is_software_renderer,
+    quality_name,
+    quality_target_ms,
     software_renderer_message,
 )
 
@@ -90,6 +94,48 @@ class CalibrationTests(unittest.TestCase):
     def test_samples_never_exceed_the_shader_limit(self):
         self.assertEqual(calibrate_samples(16, 0.01), 16)
         self.assertEqual(calibrate_samples(99, 1.0), MAX_SAMPLES)
+
+
+class QualityLevelTests(unittest.TestCase):
+    """The benchmark load is a user choice, not one fixed number."""
+
+    def test_levels_run_from_light_to_heavy(self):
+        self.assertGreaterEqual(len(QUALITY_LEVELS), 3)
+        targets = [target for _name, target in QUALITY_LEVELS]
+        self.assertEqual(targets, sorted(targets))
+        self.assertEqual(len(set(targets)), len(targets))
+        self.assertTrue(all(target > 0 for target in targets))
+
+    def test_default_level_exists(self):
+        self.assertTrue(0 <= DEFAULT_QUALITY_INDEX < len(QUALITY_LEVELS))
+        self.assertEqual(quality_name(DEFAULT_QUALITY_INDEX), "Medium")
+
+    def test_bad_indexes_are_clamped(self):
+        self.assertEqual(quality_target_ms(-5), QUALITY_LEVELS[0][1])
+        self.assertEqual(quality_target_ms(999), QUALITY_LEVELS[-1][1])
+        self.assertEqual(quality_name(None), "Medium")
+
+    def test_a_heavier_level_means_a_longer_target_frame(self):
+        self.assertLess(quality_target_ms(0), quality_target_ms(len(QUALITY_LEVELS) - 1))
+
+    def test_run_calibrates_towards_the_chosen_level(self):
+        # A frame costs 1 ms per sample, so a light target and a heavy one
+        # settle on different amounts of work.
+        light = StressRun(duration_s=1.0, target_ms=quality_target_ms(0))
+        self._calibrate(light)
+        heavy = StressRun(duration_s=1.0, target_ms=quality_target_ms(len(QUALITY_LEVELS) - 1))
+        self._calibrate(heavy)
+        self.assertGreater(heavy.samples_per_pixel, light.samples_per_pixel)
+
+    @staticmethod
+    def _calibrate(run, ms_per_sample=1.0):
+        now = 0.0
+        run.start(now)
+        for _ in range(8):
+            samples = run.begin_frame(now)
+            frame_ms = ms_per_sample * samples
+            now += frame_ms / 1000.0
+            run.end_frame(now, frame_ms)
 
 
 class ShaderTests(unittest.TestCase):

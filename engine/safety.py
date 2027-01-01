@@ -25,7 +25,8 @@ DEFAULT_SAFETY = {
     "power_limit_cap_pct": 10.0,
     "max_clock_offset_pct": 8.0,
     "max_fan_pct": 100.0,
-    "min_fan_pct": 35.0,
+    "min_fan_pct": 20.0,
+    "fan_stop_c": 50.0,
     "thermal_guard": True,
 }
 
@@ -38,13 +39,27 @@ SAFETY_RANGES = {
     "max_clock_offset_pct": (3.0, 10.0),
     "max_fan_pct": (50.0, 100.0),
     "min_fan_pct": (20.0, 60.0),
+    "fan_stop_c": (35.0, 65.0),
 }
 
-TEMP_CURVE_FRACTIONS = (0.0, 0.28, 0.45, 0.68, 0.86, 1.0)
+# Curve temperatures as fractions of the span from the fan-stop temperature
+# up to edge_limit_c, so the curve stretches with each card's own limits.
+# Denser near the top: that is where the fan has to climb fastest.
+TEMP_CURVE_FRACTIONS = (0.0, 0.12, 0.28, 0.45, 0.62, 0.78, 0.88, 0.94, 1.0)
+
+# Fan speed fractions of the min_fan_pct..max_fan_pct band, one per
+# temperature above. The first entry is the fan-stop zone: 0 where the
+# hardware can stop the fan, otherwise its own minimum speed.
 FAN_CURVE_FRACTIONS = {
-    "aggressive": (0.35, 0.50, 0.65, 0.82, 0.93, 1.0),
-    "balanced": (0.15, 0.25, 0.40, 0.58, 0.78, 1.0),
+    "quiet": (0.0, 0.03, 0.09, 0.16, 0.25, 0.40, 0.60, 0.81, 1.0),
+    "balanced": (0.0, 0.05, 0.14, 0.25, 0.38, 0.50, 0.69, 0.84, 1.0),
+    "aggressive": (0.0, 0.15, 0.30, 0.48, 0.65, 0.80, 0.90, 0.95, 1.0),
 }
+
+# Presets with a fan-stop zone, and how far above the configured stop
+# temperature each one keeps the fan off. "aggressive" never stops the fan:
+# it is the thermal guard's curve, so it starts at min_fan_pct instead.
+FAN_STOP_OFFSET = {"quiet": 5.0, "balanced": 0.0}
 
 MIN_CUSTOM_POWER_PCT = -15.0
 MAX_UNDERVOLT_MV = -100.0
@@ -93,6 +108,12 @@ def validate_safety(raw, base=None):
             raise ValueError(f"{key} must be between {lo:g} and {hi:g}.")
         result[key] = round(number, 1)
 
+    # A per-card envelope only carries the keys it overrides, so fill the rest
+    # from the defaults before the cross-field checks read them.
+    for key in SAFETY_RANGES:
+        if key not in result:
+            result[key] = DEFAULT_SAFETY[key]
+
     if "thermal_guard" in raw:
         flag = raw["thermal_guard"]
         if isinstance(flag, bool):
@@ -108,26 +129,44 @@ def validate_safety(raw, base=None):
         raise ValueError("Hotspot target must be at least 5 C below the hotspot hard limit.")
     if result["min_fan_pct"] > result["max_fan_pct"] - 20:
         raise ValueError("Minimum fan speed must be at least 20% below the maximum fan speed.")
+    if result["fan_stop_c"] > result["edge_target_c"] - 10:
+        raise ValueError("Fan stop temperature must be at least 10 C below the edge target.")
     return result
 
 
-def fan_curve(preset, safety):
-    """Build a safe fan curve (edge temperature C -> fan %) for a preset."""
+def fan_curve(preset, safety, speed_range=None):
+    """Build a safe fan curve (edge temperature C -> fan %) for a preset.
+
+    The curve starts at the fan-stop temperature: below it the fan is off, or
+    at the hardware minimum when the card cannot stop its own fan. Above it
+    the speed climbs to max_fan_pct at edge_limit_c, gently at first so the
+    card stays quiet through the middle of its range and loud only when it is
+    actually hot. speed_range is the card's own fan speed range when the
+    backend knows it.
+    """
     if preset in (None, "stock", "auto", "custom"):
         return None
     if preset not in FAN_CURVE_FRACTIONS:
         raise ValueError(f"Unknown fan preset: {preset}")
-    low_temp = 45.0
+    low_fan = float(safety["min_fan_pct"])
+    high_fan = float(safety["max_fan_pct"])
+    hardware_min = max(0.0, float((speed_range or {}).get("min", 0.0)))
+    stop_temp = float(safety.get("fan_stop_c", DEFAULT_SAFETY["fan_stop_c"]))
+    offset = FAN_STOP_OFFSET.get(preset)
+    if offset is not None:
+        stop_temp += offset
     high_temp = float(safety["edge_limit_c"])
+    low_temp = min(stop_temp, high_temp - 10.0)
     span = max(10.0, high_temp - low_temp)
     temps = []
     for fraction in TEMP_CURVE_FRACTIONS:
         temps.append(int(round(low_temp + span * fraction)))
-    low_fan = float(safety["min_fan_pct"])
-    high_fan = float(safety["max_fan_pct"])
     speeds = []
     for fraction in FAN_CURVE_FRACTIONS[preset]:
         speeds.append(int(round(low_fan + (high_fan - low_fan) * fraction)))
+    if offset is not None:
+        # Fan-stop zone: 0 when the hardware allows it, else its minimum.
+        speeds[0] = int(round(hardware_min))
     speeds[-1] = int(round(high_fan))
     return [[t, s] for t, s in zip(temps, speeds)]
 
@@ -143,7 +182,9 @@ def sanitize_fan_curve(curve, safety, temp_range=None, speed_range=None):
         return fallback
     t_lo = float((temp_range or {}).get("min", 30))
     t_hi = float((temp_range or {}).get("max", 100))
-    s_lo = max(float(safety["min_fan_pct"]), float((speed_range or {}).get("min", 0)))
+    stop_temp = float(safety.get("fan_stop_c", DEFAULT_SAFETY["fan_stop_c"]))
+    hardware_min = max(0.0, float((speed_range or {}).get("min", 0)))
+    s_lo = max(float(safety["min_fan_pct"]), hardware_min)
     s_hi = min(float(safety["max_fan_pct"]), float((speed_range or {}).get("max", 100)))
     if s_hi < s_lo:
         s_hi = s_lo
@@ -159,7 +200,10 @@ def sanitize_fan_curve(curve, safety, temp_range=None, speed_range=None):
         if not (math.isfinite(temp) and math.isfinite(speed)):
             continue
         temp = min(max(temp, t_lo), t_hi)
-        speed = min(max(speed, s_lo), s_hi)
+        # Below the fan-stop temperature a point may sit under min_fan_pct,
+        # down to the hardware's own minimum: that is the fan-stop zone.
+        floor = hardware_min if temp <= stop_temp else s_lo
+        speed = min(max(speed, floor), s_hi)
         points.append([int(round(temp)), int(round(speed))])
     if len(points) < 2:
         return fallback
@@ -176,7 +220,7 @@ def sanitize_fan_curve(curve, safety, temp_range=None, speed_range=None):
         clean.append([temp, speed])
     if len(clean) < 2:
         return fallback
-    return clean[:8]
+    return clean[:9]
 
 
 def _range(ranges, name, default_min, default_max, default_step=1):
@@ -270,7 +314,7 @@ def resolve_settings(profile, safety, stock, ranges):
     else:
         preset = profile.get("fan_preset") or "stock"
         if preset == "custom":
-            preset = "aggressive"
+            preset = "balanced"
         resolved_curve = fan_curve(preset, safety)
 
     return {

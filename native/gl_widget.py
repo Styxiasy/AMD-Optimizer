@@ -24,7 +24,12 @@ except ImportError:  # pragma: no cover - older/other PySide6 layouts
     from PySide6.QtOpenGL import QOpenGLWidget  # type: ignore[no-redef]
 from PySide6.QtWidgets import QSizePolicy
 
-from .gl_quality import StressRun, is_software_renderer, software_renderer_message
+from .gl_quality import (
+    TARGET_FRAME_MS,
+    StressRun,
+    is_software_renderer,
+    software_renderer_message,
+)
 from .gl_renderer import StressRenderer, core_functions
 
 # Wall-clock budget of GPU work inside one paint event. Rendering more than one
@@ -208,8 +213,12 @@ class BenchmarkGLWidget(QOpenGLWidget):
         pass
 
     # ------------------------------------------------------------ lifecycle
-    def start(self, duration_s: float) -> bool:
-        """Begin a benchmark run of ``duration_s`` seconds and report FPS."""
+    def start(self, duration_s: float, target_ms: float = TARGET_FRAME_MS) -> bool:
+        """Begin a benchmark run of ``duration_s`` seconds and report FPS.
+
+        ``target_ms`` is the frame time the run calibrates towards, which is
+        how the chosen quality level sets the load.
+        """
         self.stop()
         if self._renderer is None or self._software:
             # Nothing to measure: say why instead of reporting a made-up FPS.
@@ -218,7 +227,7 @@ class BenchmarkGLWidget(QOpenGLWidget):
             )
             return False
         self._clock_start = time.monotonic()
-        self._run = StressRun(duration_s=duration_s)
+        self._run = StressRun(duration_s=duration_s, target_ms=target_ms)
         self._run.start(0.0)
         self._timer.start(0)
         self.update()

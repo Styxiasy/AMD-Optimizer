@@ -39,6 +39,16 @@ BUILTIN_PROFILES = [
         "fan_preset": "balanced",
     },
     {
+        "id": "quiet",
+        "name": "Quiet & Cool",
+        "kind": "builtin",
+        "description": "Factory clocks and power with the quietest fan curve. The fan stays off until the card is genuinely warm.",
+        "clock_offset_mhz": 0,
+        "power_limit_pct": 0,
+        "voltage_offset_mv": 0,
+        "fan_preset": "quiet",
+    },
+    {
         "id": "power-safe",
         "name": "Max Power, Fan Safe",
         "kind": "builtin",
@@ -50,7 +60,7 @@ BUILTIN_PROFILES = [
     },
 ]
 
-CUSTOM_FAN_PRESETS = ("stock", "balanced", "aggressive")
+CUSTOM_FAN_PRESETS = ("stock", "quiet", "balanced", "aggressive")
 
 
 def find_profile(profiles, profile_id):
@@ -119,9 +129,9 @@ def make_custom_profile(data, safety, stock, ranges):
         raise ValueError(f"Voltage offset must be between {MAX_UNDERVOLT_MV:g} mV and 0 mV.")
     voltage_offset = int(round(raw_voltage / 10.0) * 10)
 
-    fan_preset = data.get("fan_preset", "aggressive")
+    fan_preset = data.get("fan_preset", "balanced")
     if fan_preset not in CUSTOM_FAN_PRESETS:
-        raise ValueError("Fan preset must be stock, balanced, or aggressive.")
+        raise ValueError("Fan preset must be stock, quiet, balanced, or aggressive.")
 
     now = time.time()
     return {

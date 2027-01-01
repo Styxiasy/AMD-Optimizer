@@ -277,8 +277,11 @@ export class BenchmarkEngine {
     const onError = options.onError || (() => {});
 
     this.canvas = canvas;
-    canvas.width = WIDTH;
-    canvas.height = HEIGHT;
+    // The render size is the load knob: more pixels is more work per frame.
+    this.width = Number(options.width) > 0 ? Math.round(Number(options.width)) : WIDTH;
+    this.height = Number(options.height) > 0 ? Math.round(Number(options.height)) : HEIGHT;
+    canvas.width = this.width;
+    canvas.height = this.height;
     const gl = canvas.getContext("webgl2", {
       alpha: false,
       antialias: false,
@@ -350,9 +353,9 @@ export class BenchmarkEngine {
   _draw(time) {
     const gl = this.gl;
     if (!gl || !this.program) return;
-    gl.viewport(0, 0, WIDTH, HEIGHT);
+    gl.viewport(0, 0, this.width, this.height);
     gl.useProgram(this.program);
-    gl.uniform2f(this.uRes, WIDTH, HEIGHT);
+    gl.uniform2f(this.uRes, this.width, this.height);
     gl.uniform1f(this.uTime, time);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     // Force the GPU work to finish so the frame count reflects real throughput.
@@ -424,6 +427,11 @@ export class BenchmarkEngine {
     }
 
     this.raf = requestAnimationFrame(this._tick);
+  }
+
+  // Drawing-buffer size of the current run, for the result record.
+  renderSize() {
+    return `${this.width || WIDTH}x${this.height || HEIGHT}`;
   }
 
   _finish(elapsed) {

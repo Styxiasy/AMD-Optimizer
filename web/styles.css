@@ -490,6 +490,7 @@ input[type="range"]:focus-visible { outline: 2px solid var(--ember-2); outline-o
 .bench-live { display: flex; align-items: baseline; gap: 9px; flex-wrap: wrap; }
 .bench-live strong { font: 740 52px/1 var(--font-mono); letter-spacing: -0.07em; color: #fff; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.65); }
 .bench-live span { font-size: 11px; font-weight: 650; letter-spacing: 0.08em; text-transform: uppercase; color: #d5dfed; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8); }
+.bench-stats { font: 600 13px/1.4 var(--font-mono); color: #d5dfed; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8); letter-spacing: 0.02em; }
 .bench-overlay-bottom { display: flex; flex-direction: column; gap: 7px; }
 .bench-overlay-bottom span { font-size: 11.5px; color: #c4d1e2; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.8); }
 .bench-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 15px 0 11px; }

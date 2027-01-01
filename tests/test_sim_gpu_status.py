@@ -65,6 +65,54 @@ class SimGpuSelectorTests(unittest.TestCase):
         self.assertIn("edge_limit_c", manager.safety)
 
 
+class SavedEnvelopeMigrationTests(unittest.TestCase):
+    """A 1.4.2 envelope moves onto the 1.4.3 fan defaults."""
+
+    def setUp(self):
+        self._tmp = tempfile.mkdtemp(prefix="pulsetune-migrate-")
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self._tmp, ignore_errors=True)
+
+    def _manager_with_saved_safety(self, safety):
+        import json
+
+        path = Path(self._tmp) / "state.json"
+        path.write_text(json.dumps({"safety": safety}), encoding="utf-8")
+        return Manager(
+            mode="sim",
+            data_dir=self._tmp,
+            sim_thermal_scale=0.004,
+            start_monitor=False,
+        )
+
+    def test_old_floor_and_missing_stop_zone_are_upgraded(self):
+        manager = self._manager_with_saved_safety(
+            {
+                "edge_target_c": 78.0,
+                "edge_limit_c": 85.0,
+                "hotspot_target_c": 90.0,
+                "hotspot_limit_c": 100.0,
+                "power_limit_cap_pct": 10.0,
+                "max_clock_offset_pct": 8.0,
+                "max_fan_pct": 100.0,
+                "min_fan_pct": 35.0,
+                "thermal_guard": True,
+            }
+        )
+        self.assertEqual(manager.safety["min_fan_pct"], 20.0)
+        self.assertEqual(manager.safety["fan_stop_c"], 50.0)
+        manager.stop()
+
+    def test_a_chosen_minimum_is_kept(self):
+        manager = self._manager_with_saved_safety({"min_fan_pct": 45.0})
+        self.assertEqual(manager.safety["min_fan_pct"], 45.0)
+        self.assertEqual(manager.safety["fan_stop_c"], 50.0)
+        manager.stop()
+
+
 class StatusPayloadTests(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.mkdtemp(prefix="pulsetune-status-")

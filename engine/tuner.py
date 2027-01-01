@@ -166,7 +166,7 @@ def run_auto_tune(
     fps_mode = False
     current_phase = "starting"
 
-    curve = fan_curve("aggressive", safety)
+    curve = fan_curve("balanced", safety)
     stock_clock = float(stock["clock_mhz"])
     clock_range = ranges.get("clock") or {}
     power_range = ranges.get("power") or {}

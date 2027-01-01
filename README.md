@@ -2,7 +2,7 @@
 
 **Safe auto-tuner, benchmark, and game launcher for AMD Radeon GPUs.**
 
-**Version 1.4.2** · Local-only · No cloud · No telemetry
+**Version 1.4.3** · Local-only · No cloud · No telemetry
 
 PulseTune is a local standalone desktop app that benchmarks your AMD Radeon GPU, searches for the highest safe core clock and power limit under a strict temperature budget, watches thermals with a hard-limit guard, and launches games with the right tuning profile. It opens as a native Qt window (not a browser webview); a web dashboard is also available with `--web`.
 
@@ -13,6 +13,18 @@ It reads real sensors through AMD's official **ADLX** interface on Windows. When
 > **Safety first.** Overclocking and tuning are at your own risk. PulseTune applies live settings only (no BIOS flash), never raises voltage above stock, never changes VRAM clocks, and rolls back on a hard thermal limit. The live ADLX path was written against AMD's official `amd-adlx` API and tested with a fake ADLX module. It was not run on Windows AMD hardware while this project was built. Run the read-only smoke test first: `py app.py --smoke-test`.
 
 ---
+
+## What's new in v1.4.3
+
+The fan curve was too aggressive. It now has a real fan-stop zone, a gentler ramp, and a quiet preset:
+
+- **The fan stops at idle.** Below the fan-stop temperature (50 °C by default, adjustable in Safety) the fan is off, or at the card's own minimum when it cannot stop. Above it the curve starts at the minimum fan speed. On an idle RX 6650 XT the fan used to sit at 45-58%; it now stops.
+- **A gentler ramp.** The curve is nine points instead of six, spread from the fan-stop temperature to the edge hard limit, and no step in the ramp jumps more than 15 points. Balanced at 55 °C is 25% where it used to be 51% at 56 °C.
+- **A new Quiet preset:** the fan stays off until 55 °C, 23% at 60 °C, 40% at 73 °C, and 100% at the edge hard limit. Aggressive is now only the thermal guard's curve, and it starts at the minimum fan speed instead of 58% at 45 °C.
+- **Minimum fan speed default 35% → 20%**, so a gentle custom curve is no longer floored at 35%: below the fan-stop temperature a custom point can go to zero.
+- **The auto-tuner searches with Balanced** instead of Aggressive, so auto-tuning is no longer the loudest thing the app does. Note the trade: a quieter curve runs hotter, so the tuner has less thermal headroom to spend on clocks. It stops at your temperature target and says so rather than pushing past it.
+- **Benchmark: everything in one place.** The Benchmark view now shows live FPS, edge and hotspot temperature, core clock, fan speed and power in one panel, and the load itself is a quality setting you pick (Low, Medium, High, Ultra, Extreme) instead of a fixed frame time. The web dashboard gets the same idea as a render-size choice (720p to 4K) plus a live readings line over the render.
+- Safety guarantees are unchanged: curves stay monotonic, clamped to the driver's ranges, and still reach the maximum fan speed at the edge hard limit. The guard, the edge/hotspot limits and the emergency profile are untouched.
 
 ## What's new in v1.4.2
 
@@ -67,7 +79,7 @@ Or double-click `run.bat`. It installs `amd-adlx` if missing, then opens the nat
 
 ### Windows app (single .exe, no Python install needed)
 
-Download `PulseTune.exe` from the [v1.4.2 release](https://github.com/Styxiasy/AMD-Optimizer/releases/tag/v1.4.2) and double-click it. The exe is built on a Windows runner by the [Build Windows app](.github/workflows/windows-build.yml) workflow. It bundles Python 3.12, the native Qt desktop UI, the web dashboard, and the official `amd-adlx` wheel. The standalone exe is about **90 MB** — only the Qt modules the app uses are bundled (via `PySide6_Essentials`), not the full `PySide6` meta-package.
+Download `PulseTune.exe` from the [v1.4.3 release](https://github.com/Styxiasy/AMD-Optimizer/releases/tag/v1.4.3) and double-click it. The exe is built on a Windows runner by the [Build Windows app](.github/workflows/windows-build.yml) workflow. It bundles Python 3.12, the native Qt desktop UI, the web dashboard, and the official `amd-adlx` wheel. The standalone exe is about **90 MB** — only the Qt modules the app uses are bundled (via `PySide6_Essentials`), not the full `PySide6` meta-package.
 
 ```text
 PulseTune.exe                  start the native desktop window
@@ -193,10 +205,11 @@ PulseTune does **not** edit in-game graphics option files or game settings. The 
 ### Profiles
 
 - **Safe Stock:** factory tuning and fan control.
-- **Balanced Cool:** factory clocks and power with a smoother fan curve.
+- **Balanced Cool:** factory clocks and power with a smoother fan curve that stops the fan below 50 °C.
+- **Quiet & Cool:** the quietest curve, with the fan off until 55 °C.
 - **Max Power, Fan Safe:** your full power ceiling plus an active cooling curve, with clocks at stock.
 - **Auto-Tuned · Max Safe:** saved by the tuner.
-- **Custom profiles:** core clock offset, power limit (−15% to your ceiling), undervolt up to −100 mV, and stock/balanced/aggressive fan curve. Every value is clamped again when applied.
+- **Custom profiles:** core clock offset, power limit (−15% to your ceiling), undervolt up to −100 mV, and stock/quiet/balanced/aggressive fan curve. Every value is clamped again when applied.
 
 ### Safety
 
@@ -214,7 +227,8 @@ Default PulseTune envelope (RX 6650 XT):
   Hotspot target / hard limit:   90 °C / 100 °C
   Power ceiling above factory:   +10% (max 198 W)
   Core clock ceiling above stock: +8% (about +210 MHz, in 50 MHz steps)
-  Fan curve:                     35% minimum, 100% at the edge hard limit
+  Fan curve:                     stops below 50 °C, 20% minimum above it,
+                                 100% at the edge hard limit
   Voltage:                       stock or lower, never above stock
   VRAM clock:                    unchanged
 ```

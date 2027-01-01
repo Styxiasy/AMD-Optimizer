@@ -347,6 +347,7 @@
                 <canvas id="benchCanvas" width="2560" height="1440" aria-label="GPU benchmark render"></canvas>
                 <div class="bench-overlay">
                   <div class="bench-live"><strong id="benchLiveFps">--</strong><span>FPS · live load</span></div>
+                  <div class="bench-stats" id="benchLiveStats">—</div>
                   <div class="bench-overlay-bottom">
                     <div class="progress progress-dark"><div id="benchProgressBar"></div></div>
                     <span id="benchTimer">Ready when you are</span>
@@ -359,10 +360,16 @@
                   <button type="button" data-duration="30" class="active">30s</button>
                   <button type="button" data-duration="60">60s</button>
                 </div>
+                <div class="segmented" id="benchResolutions">
+                  <button type="button" data-res="1280x720">720p</button>
+                  <button type="button" data-res="1920x1080">1080p</button>
+                  <button type="button" data-res="2560x1440" class="active">1440p</button>
+                  <button type="button" data-res="3840x2160">4K</button>
+                </div>
                 <button class="btn btn-primary" id="benchStartBtn" type="button"><svg><use href="#i-play"></use></svg>Run benchmark</button>
                 <button class="btn btn-danger-ghost hidden" id="benchStopBtn" type="button"><svg><use href="#i-x"></use></svg>Stop</button>
               </div>
-              <p class="hint" id="benchHint">A DX12-class 1440p scene with supersampling, six shadow-casting lights and reflections runs in this browser and fully loads the GPU, so the measured FPS reflects real render throughput. On the live backend, temperatures and clocks come from AMD ADLX. In simulation, all values come from the model.</p>
+              <p class="hint" id="benchHint">A DX12-class scene with supersampling, six shadow-casting lights and reflections runs in this browser and fully loads the GPU, so the measured FPS reflects real render throughput. The resolution buttons set the load: pick 720p for a light run or 4K to push the card hard. Temperatures, clocks, fan and power show live in the overlay. On the live backend they come from AMD ADLX; in simulation they come from the model.</p>
             </section>
 
             <section class="card bench-latest span-4">
@@ -461,8 +468,9 @@
                   <label for="cpFan">Fan curve</label>
                   <select id="cpFan">
                     <option value="stock">Stock fan control</option>
-                    <option value="balanced">Balanced curve</option>
-                    <option value="aggressive" selected>Aggressive curve (max cooling)</option>
+                    <option value="quiet">Quiet curve (fan stops until about 55 °C)</option>
+                    <option value="balanced" selected>Balanced curve</option>
+                    <option value="aggressive">Aggressive curve (thermal guard)</option>
                   </select>
                 </div>
                 <div class="fan-preview" id="cpFanPreview"></div>
@@ -527,7 +535,12 @@
                   <div class="field">
                     <label for="sfMinFan">Minimum fan (%)</label>
                     <input type="number" id="sfMinFan" min="20" max="60" step="1">
-                    <small class="hint">Lowest fan speed in a custom curve.</small>
+                    <small class="hint">Lowest fan speed above the fan-stop temperature.</small>
+                  </div>
+                  <div class="field">
+                    <label for="sfFanStop">Fan stop temperature (°C)</label>
+                    <input type="number" id="sfFanStop" min="35" max="65" step="1">
+                    <small class="hint">Below this edge temperature the fan stops, or runs at the card's own minimum when it cannot stop.</small>
                   </div>
                   <div class="field">
                     <label for="sfMaxFan">Maximum fan (%)</label>

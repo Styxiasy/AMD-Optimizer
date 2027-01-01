@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtWidgets import (
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
@@ -16,6 +17,16 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+# Fan curve choices offered when a profile is created. The value is the
+# fan_preset the backend resolves into a real curve.
+FAN_PRESET_CHOICES = (
+    ("Stock fan control", "stock"),
+    ("Quiet (fan stops until about 55 °C)", "quiet"),
+    ("Balanced", "balanced"),
+    ("Aggressive (thermal guard curve)", "aggressive"),
+)
+DEFAULT_FAN_PRESET_INDEX = 2
 
 
 
@@ -131,8 +142,8 @@ class ProfilesView(QWidget):
         parts = []
         if profile.get("clock_offset_mhz") is not None:
             parts.append(f"Clock: +{profile.get('clock_offset_mhz')} MHz")
-        if profile.get("power_cap_pct") is not None:
-            parts.append(f"Power cap: {profile.get('power_cap_pct')}%")
+        if profile.get("power_limit_pct") is not None:
+            parts.append(f"Power cap: {profile.get('power_limit_pct')}%")
         if profile.get("fan_preset"):
             parts.append(f"Fan: {profile.get('fan_preset')}")
         self._detail_label.setText("\n".join(parts) if parts else "—")
@@ -186,9 +197,18 @@ class ProfileDialog(QDialog):
         self._power = QDoubleSpinBox()
         self._power.setRange(0.0, 20.0)
         self._power.setSuffix(" %")
+        self._fan = QComboBox()
+        for label, preset in FAN_PRESET_CHOICES:
+            self._fan.addItem(label, preset)
+        self._fan.setCurrentIndex(DEFAULT_FAN_PRESET_INDEX)
+        self._fan.setToolTip(
+            "Quiet keeps the fan off until the card is warm. Balanced is the default. "
+            "Aggressive is the thermal guard's curve: it never stops the fan."
+        )
         form.addRow("Profile name", self._name)
         form.addRow("Clock offset", self._clock)
         form.addRow("Power cap", self._power)
+        form.addRow("Fan curve", self._fan)
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
@@ -202,7 +222,8 @@ class ProfileDialog(QDialog):
             {
                 "name": name,
                 "clock_offset_mhz": self._clock.value(),
-                "power_cap_pct": self._power.value(),
+                "power_limit_pct": self._power.value(),
+                "fan_preset": self._fan.currentData(),
             }
         )
         super().accept()

@@ -81,10 +81,17 @@ class SafetyView(QWidget):
         self._clock_offset = _spin(0.0, 15.0, 0.5, " %")
         self._max_fan = _spin(50.0, 100.0, 1.0, " %")
         self._min_fan = _spin(20.0, 60.0, 1.0, " %")
+        self._fan_stop = _spin(35.0, 65.0, 1.0, " °C")
+        self._fan_stop.setToolTip(
+            "Below this edge temperature the fan stops, or runs at the card's own "
+            "minimum when it cannot stop. Above it the curve starts at the minimum "
+            "fan speed and climbs to the maximum at the edge hard limit."
+        )
         form2.addRow("Power limit cap", self._power_cap)
         form2.addRow("Max clock offset", self._clock_offset)
         form2.addRow("Max fan speed", self._max_fan)
         form2.addRow("Min fan speed", self._min_fan)
+        form2.addRow("Fan stop temperature", self._fan_stop)
         self._guard_check = QCheckBox("Thermal guard enabled")
         self._guard_check.setChecked(True)
         form2.addRow("", self._guard_check)
@@ -94,6 +101,7 @@ class SafetyView(QWidget):
             (self._clock_offset, "clock_offset"),
             (self._max_fan, "max_fan"),
             (self._min_fan, "min_fan"),
+            (self._fan_stop, "fan_stop"),
         ]:
             spin.valueChanged.connect(lambda _v, f=field: self._mark_dirty(f))
         self._guard_check.toggled.connect(lambda _v: self._mark_dirty("guard"))
@@ -127,6 +135,7 @@ class SafetyView(QWidget):
             "max_clock_offset_pct": self._clock_offset.value(),
             "max_fan_pct": self._max_fan.value(),
             "min_fan_pct": self._min_fan.value(),
+            "fan_stop_c": self._fan_stop.value(),
             "thermal_guard": self._guard_check.isChecked(),
         }
         try:
@@ -155,6 +164,7 @@ class SafetyView(QWidget):
         self._sync(self._clock_offset, safety.get("max_clock_offset_pct"), "clock_offset")
         self._sync(self._max_fan, safety.get("max_fan_pct"), "max_fan")
         self._sync(self._min_fan, safety.get("min_fan_pct"), "min_fan")
+        self._sync(self._fan_stop, safety.get("fan_stop_c"), "fan_stop")
         if "guard" not in self._dirty_fields:
             self._guard_check.setChecked(bool(safety.get("thermal_guard", True)))
 

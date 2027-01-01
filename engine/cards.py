@@ -57,7 +57,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 10.0,
             "max_clock_offset_pct": 7.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -74,7 +74,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 10.0,
             "max_clock_offset_pct": 7.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -91,7 +91,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 10.0,
             "max_clock_offset_pct": 7.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -108,7 +108,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 10.0,
             "max_clock_offset_pct": 7.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -125,7 +125,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 10.0,
             "max_clock_offset_pct": 7.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -142,7 +142,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 10.0,
             "max_clock_offset_pct": 8.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -159,7 +159,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 10.0,
             "max_clock_offset_pct": 8.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -176,7 +176,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 10.0,
             "max_clock_offset_pct": 8.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     # ---------------- RDNA 3: RX 7000 series ----------------
@@ -194,7 +194,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 8.0,
             "max_clock_offset_pct": 6.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -211,7 +211,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 8.0,
             "max_clock_offset_pct": 6.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -228,7 +228,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 9.0,
             "max_clock_offset_pct": 7.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -245,7 +245,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 9.0,
             "max_clock_offset_pct": 7.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -262,7 +262,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 10.0,
             "max_clock_offset_pct": 8.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     # ---------------- RDNA 4: RX 9000 series ----------------
@@ -280,7 +280,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 8.0,
             "max_clock_offset_pct": 6.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -297,7 +297,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 8.0,
             "max_clock_offset_pct": 6.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
     {
@@ -314,7 +314,7 @@ CARD_PROFILES = [
             "power_limit_cap_pct": 9.0,
             "max_clock_offset_pct": 7.0,
             "max_fan_pct": 100.0,
-            "min_fan_pct": 35.0,
+            "min_fan_pct": 20.0,
         },
     },
 ]

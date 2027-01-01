@@ -12,7 +12,8 @@ const DEFAULT_SAFETY = {
   power_limit_cap_pct: 10,
   max_clock_offset_pct: 8,
   max_fan_pct: 100,
-  min_fan_pct: 35,
+  min_fan_pct: 20,
+  fan_stop_c: 50,
   thermal_guard: true,
 };
 const VIEW_META = {
@@ -40,6 +41,7 @@ const ui = {
   chartMode: 'temps',
   stepSeconds: 12,
   benchDuration: 30,
+  benchRes: { label: '1440p', width: 2560, height: 1440 },
   benchEngine: new BenchmarkEngine(),
   tuneEngine: new BenchmarkEngine(),
   benchRunning: false,
@@ -184,6 +186,7 @@ function kindLabel(kind) {
 function fanLabel(resolved, profile) {
   if (resolved && resolved.fan_curve) return 'Adaptive curve';
   const preset = profile ? profile.fan_preset : 'stock';
+  if (preset === 'quiet') return 'Quiet curve';
   if (preset === 'balanced') return 'Balanced curve';
   if (preset === 'aggressive') return 'Aggressive curve';
   if (preset === 'custom') return 'Adaptive curve';
@@ -898,18 +901,33 @@ function profileCardsHTML(list, disabled = false) {
 // ---------------------------------------------------------------------------
 // Fan curve preview (mirrors the backend curve shapes for display only)
 // ---------------------------------------------------------------------------
+// One entry per curve temperature: the first is the fan-stop zone.
+const FAN_TEMP_FRACTIONS = [0, 0.12, 0.28, 0.45, 0.62, 0.78, 0.88, 0.94, 1];
+const FAN_SPEED_FRACTIONS = {
+  quiet: [0, 0.03, 0.09, 0.16, 0.25, 0.4, 0.6, 0.81, 1],
+  balanced: [0, 0.05, 0.14, 0.25, 0.38, 0.5, 0.69, 0.84, 1],
+  aggressive: [0, 0.15, 0.3, 0.48, 0.65, 0.8, 0.9, 0.95, 1],
+};
+// How far above the configured stop temperature each preset keeps the fan
+// off. Aggressive has no stop zone: it is the thermal guard's curve.
+const FAN_STOP_OFFSET = { quiet: 5, balanced: 0 };
+
 function fanCurveForPreset(preset, safety) {
   if (!preset || preset === 'stock') return null;
   const s = {
     edge_limit_c: Number(safety.edge_limit_c),
     min_fan_pct: Number(safety.min_fan_pct),
     max_fan_pct: Number(safety.max_fan_pct),
+    fan_stop_c: safety.fan_stop_c != null ? Number(safety.fan_stop_c) : 50,
   };
-  const temps = [0, 0.28, 0.45, 0.68, 0.86, 1].map((f) => Math.round(45 + (s.edge_limit_c - 45) * f));
-  const fractions = preset === 'balanced'
-    ? [0.15, 0.25, 0.4, 0.58, 0.78, 1]
-    : [0.35, 0.5, 0.65, 0.82, 0.93, 1];
+  const fractions = FAN_SPEED_FRACTIONS[preset] || FAN_SPEED_FRACTIONS.balanced;
+  const offset = FAN_STOP_OFFSET[preset];
+  let lowTemp = offset != null ? s.fan_stop_c + offset : s.fan_stop_c;
+  lowTemp = Math.min(lowTemp, s.edge_limit_c - 10);
+  const span = Math.max(10, s.edge_limit_c - lowTemp);
+  const temps = FAN_TEMP_FRACTIONS.map((f) => Math.round(lowTemp + span * f));
   const speeds = fractions.map((f) => Math.round(s.min_fan_pct + (s.max_fan_pct - s.min_fan_pct) * f));
+  if (offset != null) speeds[0] = 0;
   speeds[speeds.length - 1] = Math.round(s.max_fan_pct);
   return temps.map((t, i) => [t, speeds[i]]);
 }
@@ -1429,6 +1447,21 @@ function renderBench(data) {
     btn.classList.toggle('active', Number(btn.dataset.duration) === ui.benchDuration);
     btn.disabled = running;
   });
+  $$('#benchResolutions button').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.res === `${ui.benchRes.width}x${ui.benchRes.height}`);
+    btn.disabled = running;
+  });
+  // FPS, temperatures, clocks, fan and power in one line over the render.
+  const reading = data.reading || {};
+  const stats = [
+    reading.edge_c != null ? `${num(reading.edge_c, 1)} °C edge` : null,
+    reading.hotspot_c != null ? `${num(reading.hotspot_c, 1)} °C hotspot` : null,
+    reading.clock_mhz != null ? `${num(reading.clock_mhz, 0)} MHz` : null,
+    reading.fan_pct != null ? `${num(reading.fan_pct, 0)}% fan` : null,
+    reading.power_w != null ? `${num(reading.power_w, 0)} W` : null,
+    `${ui.benchRes.width}×${ui.benchRes.height}`,
+  ].filter(Boolean);
+  setText('#benchLiveStats', stats.join('  ·  '));
   const startBtn = $('#benchStartBtn');
   const stopBtn = $('#benchStopBtn');
   if (startBtn) {
@@ -1515,6 +1548,8 @@ async function startBenchmark() {
   try {
     ui.benchEngine.start($('#benchCanvas'), {
       duration,
+      width: ui.benchRes.width,
+      height: ui.benchRes.height,
       onSample: (fps, elapsed) => setBenchLive(fps, elapsed, duration),
       onFeed: (fps) => {
         const now = performance.now();
@@ -1534,7 +1569,13 @@ async function startBenchmark() {
         abortFeeds();
         try { ui.benchEngine.stop(true); } catch (error) { /* ignore */ }
         try {
-          const result = await action('/api/benchmark/finish', { session_id: sessionId, samples, duration_s: duration });
+          const result = await action('/api/benchmark/finish', {
+            session_id: sessionId,
+            samples,
+            duration_s: duration,
+            resolution: ui.benchEngine.renderSize(),
+            quality: ui.benchRes.label,
+          });
           if (result && result.avg_fps != null) {
             toast(`Benchmark complete: ${num(result.avg_fps, 1)} avg FPS, ${num(result.low_1_fps, 1)} FPS 1% low.`, 'success', 6000);
           } else {
@@ -2030,6 +2071,7 @@ const SAFETY_FIELDS = [
   ['max_clock_offset_pct', 'sfClockCap'],
   ['min_fan_pct', 'sfMinFan'],
   ['max_fan_pct', 'sfMaxFan'],
+  ['fan_stop_c', 'sfFanStop'],
 ];
 
 const SAFETY_LIMITS = {
@@ -2041,6 +2083,7 @@ const SAFETY_LIMITS = {
   max_clock_offset_pct: [3, 10],
   min_fan_pct: [20, 60],
   max_fan_pct: [50, 100],
+  fan_stop_c: [35, 65],
 };
 
 function populateSafetyForm(safety) {
@@ -2077,6 +2120,7 @@ function validateSafetyClient(safety) {
   if (safety.edge_target_c > safety.edge_limit_c - 3) return 'Edge target must be at least 3 °C below the edge hard limit.';
   if (safety.hotspot_target_c > safety.hotspot_limit_c - 5) return 'Hotspot target must be at least 5 °C below the hotspot hard limit.';
   if (safety.min_fan_pct > safety.max_fan_pct - 20) return 'Minimum fan speed must be at least 20% below the maximum fan speed.';
+  if (safety.fan_stop_c > safety.edge_target_c - 10) return 'Fan stop temperature must be at least 10 °C below the edge target.';
   return null;
 }
 
@@ -2090,6 +2134,7 @@ function updateSafetyPreview(safety, data) {
   const clockPct = clamp(Number(safety.max_clock_offset_pct) || 0, 0, 15);
   const minFan = clamp(Number(safety.min_fan_pct) || 0, 0, 100);
   const maxFan = clamp(Number(safety.max_fan_pct) || 100, 0, 100);
+  const fanStop = clamp(Number(safety.fan_stop_c) || 50, 20, 80);
   const boardPower = data && data.card ? data.card.board_power_w : 180;
   const capW = Math.round(boardPower * (1 + powerPct / 100));
   setText('#sfPreviewPower', `${boardPower} W → ≤ ${capW} W`);
@@ -2105,7 +2150,7 @@ function updateSafetyPreview(safety, data) {
   setText('#sfPreviewTempSub', `Tuning target: Edge ${num(edgeTarget, 0)} °C · Hotspot ${num(hotTarget, 0)} °C. The guard trips at the hard limits.`);
   const preview = $('#sfFanPreview');
   if (preview) {
-    preview.innerHTML = fanPreviewHTML('aggressive', { edge_limit_c: edgeLimit, min_fan_pct: minFan, max_fan_pct: maxFan }, 'safety');
+    preview.innerHTML = fanPreviewHTML('balanced', { edge_limit_c: edgeLimit, min_fan_pct: minFan, max_fan_pct: maxFan, fan_stop_c: fanStop }, 'safety');
   }
   const pill = $('#sfGuardPill');
   if (pill) {
@@ -2459,6 +2504,16 @@ function wireEvents() {
       ui.stepSeconds = Number(btn.dataset.step);
       updateTuneEstimate();
       renderTune(state.data || {});
+    });
+  }
+  const benchResolutions = $('#benchResolutions');
+  if (benchResolutions) {
+    benchResolutions.addEventListener('click', (event) => {
+      const btn = event.target.closest('button[data-res]');
+      if (!btn || btn.disabled) return;
+      const [width, height] = btn.dataset.res.split('x').map(Number);
+      ui.benchRes = { label: btn.textContent.trim(), width, height };
+      renderBench(state.data || {});
     });
   }
   const benchDurations = $('#benchDurations');

@@ -87,7 +87,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(data["mode_label"], "Simulation")
         self.assertIn("RX 6650 XT", data["gpu"]["name"])
         self.assertEqual(data["active_profile_id"], "stock")
-        self.assertEqual([p["id"] for p in data["profiles"]], ["stock", "balanced", "power-safe"])
+        self.assertEqual([p["id"] for p in data["profiles"]], ["stock", "balanced", "quiet", "power-safe"])
         self.assertEqual(data["reading"]["fps"], None)
         self.assertTrue(data["guard"]["enabled"])
         self.assertIsNone(data["smoke"])
@@ -329,6 +329,13 @@ class ApiTests(unittest.TestCase):
         self.assertNotIn("smoke", saved)
 
     def test_auto_tune_end_to_end_and_apply(self):
+        # The tuner searches with the balanced fan curve, which is quieter than
+        # the old aggressive one and therefore runs hotter in the simulation
+        # model. Give the search a hotspot target the model can actually hold
+        # (still 5 C under the hard limit) so this test exercises the search
+        # itself rather than the cooling margin.
+        code, _ = self.request("/api/safety", "POST", {"hotspot_target_c": 95})
+        self.assertEqual(code, 200)
         code, started = self.request(
             "/api/tune/start", "POST", {"step_seconds": 0.08, "use_builtin_load": True}
         )

@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QFrame,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -12,6 +13,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..gl_quality import (
+    DEFAULT_QUALITY_INDEX,
+    QUALITY_LEVELS,
+    quality_name,
+    quality_target_ms,
+)
 from ..gl_widget import BenchmarkGLWidget
 from ..theme import COLORS
 
@@ -74,6 +81,19 @@ class BenchmarkView(QWidget):
         self._duration_combo.addItems(["15 s", "30 s", "60 s"])
         ctrl_layout.addWidget(self._duration_combo)
 
+        ctrl_layout.addWidget(_label("Quality (load per frame)"))
+        self._quality_combo = QComboBox()
+        for name, target_ms in QUALITY_LEVELS:
+            self._quality_combo.addItem(f"{name} · {target_ms:g} ms/frame")
+        self._quality_combo.setCurrentIndex(DEFAULT_QUALITY_INDEX)
+        self._quality_combo.setToolTip(
+            "How much work each frame carries. The run calibrates the per-pixel "
+            "work until a frame takes about this long, so a higher level keeps "
+            "the card busier. Pick a lower level if the window stutters while "
+            "it runs."
+        )
+        ctrl_layout.addWidget(self._quality_combo)
+
         self._fullscreen_box = QCheckBox("Fullscreen (Esc to exit)")
         self._fullscreen_box.setToolTip(
             "Render the stress test over the whole screen instead of inside the window. "
@@ -93,18 +113,42 @@ class BenchmarkView(QWidget):
         self._cancel_btn.setEnabled(False)
         ctrl_layout.addWidget(self._cancel_btn)
 
-        ctrl_layout.addWidget(_label("Live FPS"))
-        self._fps_label = QLabel("—")
-        self._fps_label.setObjectName("bigValue")
-        self._fps_label.setStyleSheet("font-size: 28px; font-weight: 700; color: " + COLORS["teal"] + ";")
-        ctrl_layout.addWidget(self._fps_label)
-
-        ctrl_layout.addWidget(_label("Elapsed"))
-        self._elapsed_label = QLabel("0.0 s")
-        ctrl_layout.addWidget(self._elapsed_label)
         top.addWidget(stage, 3)
         top.addWidget(controls, 2)
         root.addLayout(top)
+
+        # Live readings: FPS and the card's own sensors in one place, so a run
+        # can be read at a glance instead of from several views.
+        live, live_layout = _card("Live readings")
+        self._live_card = live
+        self._fps_label = _value(COLORS["teal"], 26)
+        self._edge_label = _value(COLORS["amber"])
+        self._hotspot_label = _value(COLORS["ember"])
+        self._clock_label = _value(COLORS["teal"])
+        self._fan_label = _value(COLORS["text"])
+        self._power_label = _value(COLORS["text"])
+        self._elapsed_label = _value(COLORS["muted"], 17)
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(22)
+        grid.setVerticalSpacing(10)
+        cells = [
+            ("FPS", self._fps_label),
+            ("Edge °C", self._edge_label),
+            ("Hotspot °C", self._hotspot_label),
+            ("Core clock", self._clock_label),
+            ("Fan", self._fan_label),
+            ("Power", self._power_label),
+            ("Elapsed", self._elapsed_label),
+        ]
+        for index, (title, widget) in enumerate(cells):
+            row, column = divmod(index, 4)
+            cell = QVBoxLayout()
+            cell.setSpacing(2)
+            cell.addWidget(_label(title))
+            cell.addWidget(widget)
+            grid.addLayout(cell, row, column)
+        live_layout.addLayout(grid)
+        root.addWidget(live)
 
         # Latest result.
         latest, latest_layout = _card("Latest result")
@@ -147,6 +191,8 @@ class BenchmarkView(QWidget):
             return
         self._start_btn.setEnabled(False)
         self._cancel_btn.setEnabled(True)
+        self._quality_combo.setEnabled(False)
+        self._duration_combo.setEnabled(False)
         self._session_label.setText(self._session_id[:12])
         self._fps_label.setText("—")
         self._elapsed_label.setText("0.0 s")
@@ -155,7 +201,8 @@ class BenchmarkView(QWidget):
             win = self.window()
             if hasattr(win, "set_benchmark_fullscreen"):
                 win.set_benchmark_fullscreen(True)
-        if not self.gl.start(float(duration)):
+        target_ms = quality_target_ms(self._quality_combo.currentIndex())
+        if not self.gl.start(float(duration), target_ms):
             # Nothing was rendered, so do not leave a phantom session behind.
             try:
                 self.manager.cancel_benchmark(self._session_id)
@@ -208,6 +255,7 @@ class BenchmarkView(QWidget):
                 "samples_per_pixel": facts.get("samples_per_pixel"),
                 "frames": facts.get("frames"),
                 "renderer": facts.get("renderer"),
+                "quality": quality_name(self._quality_combo.currentIndex()),
             }
             try:
                 result = self.manager.finish_benchmark(payload)
@@ -242,6 +290,8 @@ class BenchmarkView(QWidget):
     def _reset_controls(self):
         self._start_btn.setEnabled(self._renderer_ok)
         self._cancel_btn.setEnabled(False)
+        self._quality_combo.setEnabled(True)
+        self._duration_combo.setEnabled(True)
         self._session_label.setText("Not started")
 
     def _leave_fullscreen(self):
@@ -256,6 +306,7 @@ class BenchmarkView(QWidget):
     def apply_fullscreen_layout(self, on: bool):
         """Show only the render area in fullscreen; the window owns the rest."""
         self._controls.setVisible(not on)
+        self._live_card.setVisible(not on)
         self._result_card.setVisible(not on)
         self._history_card.setVisible(not on)
         self._fs_hint.setVisible(bool(on))
@@ -273,6 +324,7 @@ class BenchmarkView(QWidget):
             live = bench.get("live_fps")
             if live:
                 self._fps_label.setText(f"{float(live):.1f}")
+        self._refresh_readings(status.get("reading") or {})
         # History list.
         benches = status.get("benchmarks") or []
         if benches:
@@ -290,6 +342,14 @@ class BenchmarkView(QWidget):
             self._history_label.setText("\n".join(lines))
         else:
             self._history_label.setText("No runs recorded.")
+
+    def _refresh_readings(self, reading: dict):
+        """One glance: the card's temperature, clock, fan and power right now."""
+        self._edge_label.setText(_reading(reading.get("edge_c"), " °C"))
+        self._hotspot_label.setText(_reading(reading.get("hotspot_c"), " °C"))
+        self._clock_label.setText(_reading(reading.get("clock_mhz"), " MHz", 0))
+        self._fan_label.setText(_reading(reading.get("fan_pct"), " %", 0))
+        self._power_label.setText(_reading(reading.get("power_w"), " W", 0))
 
     def on_show(self):
         if self.gl.renderer_name or self.gl.failure:
@@ -318,6 +378,21 @@ def _label(text: str) -> QLabel:
     lbl = QLabel(text)
     lbl.setObjectName("dim")
     lbl.setStyleSheet("font-size: 11px;")
+    return lbl
+
+
+def _reading(value, suffix: str = "", decimals: int = 1) -> str:
+    if value is None:
+        return "—"
+    try:
+        return f"{float(value):.{decimals}f}{suffix}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def _value(color: str, size: int = 20) -> QLabel:
+    lbl = QLabel("—")
+    lbl.setStyleSheet(f"font-size: {size}px; font-weight: 600; color: {color};")
     return lbl
 
 

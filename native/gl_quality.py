@@ -24,6 +24,39 @@ TARGET_FRAME_MS = 10.0
 # Per-pixel samples the shader supports (must match gl_shader.MAX_SAMPLES).
 MAX_SAMPLES = 16
 
+# Load levels the benchmark offers. Each one is the frame time the run
+# calibrates towards: a longer frame is more work per second on the card, so
+# the user picks how heavy the stress test is instead of getting one fixed
+# number. Calibration still adjusts the per-pixel sample count to land on the
+# chosen frame time, so every level works at any resolution.
+QUALITY_LEVELS = (
+    ("Low", 5.0),
+    ("Medium", 10.0),
+    ("High", 16.0),
+    ("Ultra", 24.0),
+    ("Extreme", 40.0),
+)
+DEFAULT_QUALITY_INDEX = 1
+
+
+def quality_index(index) -> int:
+    """Clamp a requested quality level to the table."""
+    try:
+        value = int(index)
+    except (TypeError, ValueError):
+        return DEFAULT_QUALITY_INDEX
+    return max(0, min(len(QUALITY_LEVELS) - 1, value))
+
+
+def quality_name(index) -> str:
+    """Display name of a quality level."""
+    return QUALITY_LEVELS[quality_index(index)][0]
+
+
+def quality_target_ms(index) -> float:
+    """Target frame time in milliseconds for a quality level."""
+    return float(QUALITY_LEVELS[quality_index(index)][1])
+
 # Strings that identify a software OpenGL implementation. Checked
 # case-insensitively against GL_RENDERER and GL_VENDOR.
 SOFTWARE_MARKERS = (

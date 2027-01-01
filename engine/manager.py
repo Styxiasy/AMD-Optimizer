@@ -115,8 +115,20 @@ class Manager:
             self.info.get("board_power_w"),
         )
         card_base = self.card.get("safety") or copy.deepcopy(DEFAULT_SAFETY)
+        saved_safety = loaded.get("safety")
+        if isinstance(saved_safety, dict) and "fan_stop_c" not in saved_safety:
+            # An envelope saved before 1.4.3 has no fan-stop zone and still
+            # carries the old 35% floor. Move it onto the new fan defaults
+            # instead of silently keeping the loud values it was written with.
+            saved_safety = dict(saved_safety)
+            try:
+                if float(saved_safety.get("min_fan_pct", 0) or 0) == 35.0:
+                    saved_safety["min_fan_pct"] = DEFAULT_SAFETY["min_fan_pct"]
+            except (TypeError, ValueError):
+                pass
+            saved_safety["fan_stop_c"] = DEFAULT_SAFETY["fan_stop_c"]
         try:
-            self.safety = validate_safety(loaded.get("safety") or card_base, base=card_base)
+            self.safety = validate_safety(saved_safety or card_base, base=card_base)
         except Exception:
             self.safety = copy.deepcopy(card_base)
 
@@ -1094,7 +1106,7 @@ class Manager:
     def _benchmark_extras(data):
         """Validated optional load facts a client sends with a finished run."""
         extras = {}
-        for key, limit in (("renderer", 120), ("resolution", 32)):
+        for key, limit in (("renderer", 120), ("resolution", 32), ("quality", 24)):
             value = data.get(key)
             if isinstance(value, str) and value.strip():
                 extras[key] = value.strip()[:limit]
