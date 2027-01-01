@@ -59,4 +59,15 @@ jobs:
         run: |
           $tag = "${{ inputs.release_tag }}"
           if (-not $tag) { $tag = "${{ github.ref_name }}" }
+          # A tag push does not create a release, and gh release upload fails
+          # without one, so create it first from that version's changelog.
+          gh release view $tag --repo ${{ github.repository }} *> $null
+          if ($LASTEXITCODE -ne 0) {
+            $notes = "CHANGELOG-$($tag.TrimStart('v')).md"
+            if (Test-Path $notes) {
+              gh release create $tag --repo ${{ github.repository }} --title "PulseTune $tag" --notes-file $notes
+            } else {
+              gh release create $tag --repo ${{ github.repository }} --title "PulseTune $tag" --generate-notes
+            }
+          }
           gh release upload $tag dist\PulseTune.exe --clobber --repo ${{ github.repository }}
